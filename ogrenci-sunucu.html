@@ -2015,7 +2015,7 @@ function saatY(h){
 /* ★ 16 Eyl 2026 — YEREL GÜN. toISOString() UTC günü verir; Türkiye'de
    00:00-03:00 arasında dünün tarihi çıkıyordu: o saatte verilen ödev
    düne, Pazartesi gecesi verilen ödev GEÇEN HAFTAYA düşüyordu (ölçüldü:
-   Pzt 01:30'da weekKey(today()) bir önceki haftayı veriyordu). */
+   Pzt 01:30'da weekKey(haftaBugun()) bir önceki haftayı veriyordu). */
 const today=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
 const uid=()=>Math.random().toString(36).slice(2,9);
 const net=(d,y)=>d-y/4;
@@ -2299,7 +2299,7 @@ function render(){
 function vProgram(){
   if(typeof PROG==='undefined')
     return '<div class="card"><h2>Programım</h2><div class="empty">Program bölümü yüklenemedi. Sayfayı yenile.</div></div>';
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   const solo=(typeof soloMu==='function' && soloMu());
   /* Motorun GERÇEKTEN gördüğü sayı — devredenler dahil. Eskiden yalnız bu
      haftanın tarihli ödevleri sayılıyordu; devreden iş varken bile "0"
@@ -2401,7 +2401,7 @@ async function progBloklarYaz(liste){
 
 function progMont(){
   if(typeof PROG==='undefined' || !document.getElementById('pg-kok')) return;
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   const ornek=(typeof ORNEKMOD!=='undefined' && ORNEKMOD);
   /* KOÇSUZ (SOLO) ÖĞRENCİ KENDİ KOÇUDUR — 4 Eyl 2026.
      Eskiden rol her zaman 'ogrenci' idi ve otoDagit yalnız örnek modda
@@ -2465,6 +2465,10 @@ function setTask(id,s){
   save(); render();
 }
 function weekKey(ds){const d=new Date(ds+'T00:00');const g=(d.getDay()+6)%7;d.setDate(d.getDate()-g);return d.toISOString().slice(0,10);}
+/* ★ 29 Kas 2026 — HAFTA PAZAR 18:00'DE BİTER. Koç Pazar akşamı yeni
+   haftanın ödevini verir: 18:00'den sonra "bu hafta" ertesi haftadır, yeni
+   ödev Pazartesi tarihine yazılır. Ödev tarihleri ve hafta anahtarları aynı kalır. */
+function haftaBugun(){ const d=new Date(); if(d.getDay()===0&&d.getHours()>=18) d.setDate(d.getDate()+1); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 /* ★ 17 Eyl 2026 — weekKey yerel Pazartesi gece yarısını UTC'ye çevirdiği için
    Türkiye'de anahtar PAZAR tarihi çıkıyor. Anahtar sunucudaki kayıtların adı
    olduğu için değişmez; ekranda gösterirken Pazartesi'ye alınır. */
@@ -2472,7 +2476,7 @@ function haftaGoster(wk){ const d=new Date(wk+'T00:00'); if(d.getDay()===0) d.se
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 /* Bitiş tarihine kalan TAM gün; bitiş günü 0 (sunucu o günü dâhil sayar). */
 function gunFarki(bitis){ return Math.round((new Date(String(bitis).slice(0,10)+'T00:00') - new Date(today()+'T00:00'))/864e5); }
-function haftaFarki(ds){const a=new Date(weekKey(ds)+'T00:00'),b=new Date(weekKey(today())+'T00:00');return Math.round((b-a)/604800000);}
+function haftaFarki(ds){const a=new Date(weekKey(ds)+'T00:00'),b=new Date(weekKey(haftaBugun())+'T00:00');return Math.round((b-a)/604800000);}
 function setSoru(id,v){const t=D.tasks.find(x=>x.id===id); if(t){t.yap=Math.max(0,+v||0);save();render();}}
 function setYap(id,v){const t=D.tasks.find(x=>x.id===id); if(!t)return;
   const oncekiDurum=t.s;
@@ -2681,12 +2685,12 @@ function ekstraSil(id){
 const KENDI_RUTIN_ETIKET='Kendi rutinim';
 
 function kendiRutinleri(hafta){
-  const wk=hafta||weekKey(today());
+  const wk=hafta||weekKey(haftaBugun());
   return (D.tasks||[]).filter(t=>t.rutin && t.txt===KENDI_RUTIN_ETIKET && weekKey(t.date)===wk);
 }
 /* Geçen haftalarda tanımlanmış ama bu hafta olmayanlar — tek tıkla geri gelir */
 function gecenRutinler(){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   const buHafta=new Set(kendiRutinleri(wk).map(t=>t.sub+'|'+(t.konu||'')));
   const son={};
   (D.tasks||[]).forEach(t=>{
@@ -2710,7 +2714,7 @@ function kendiRutinEkle(){
   if(kendiRutinleri().some(t=>t.sub===sub && (t.konu||'').toLocaleLowerCase('tr')===ad.toLocaleLowerCase('tr'))){
     alert('Bu rutin bu hafta zaten var.'); return;
   }
-  D.tasks.push({ id:rutinYeniKimlik(), date:today(), sub:sub, konu:ad,
+  D.tasks.push({ id:rutinYeniKimlik(), date:haftaBugun(), sub:sub, konu:ad,
                  q:q, yap:0, s:0, dks:dks, rutin:true,
                  txt:KENDI_RUTIN_ETIKET, kendi:true });
   save(); render();
@@ -2730,7 +2734,7 @@ function kendiRutinleriGetir(){
   const g=gecenRutinler();
   if(!g.length){ alert('Geri getirilecek rutin yok.'); return; }
   g.forEach((t,i)=>{
-    D.tasks.push({ id:rutinYeniKimlik(String(i)), date:today(), sub:t.sub, konu:t.konu,
+    D.tasks.push({ id:rutinYeniKimlik(String(i)), date:haftaBugun(), sub:t.sub, konu:t.konu,
                    q:t.q||0, yap:0, s:0, dks:t.dks, rutin:true,
                    txt:KENDI_RUTIN_ETIKET, kendi:true });
   });
@@ -2838,7 +2842,7 @@ function soloSiradaki(){
 
 function soloOdevVer(sub, konu){
   const q=(parseInt(document.getElementById('soloQ')?.value,10)||hedefSoru(sub,konu));
-  D.tasks.push({ id:'s'+Date.now().toString(36), date:today(), sub:sub, konu:konu,
+  D.tasks.push({ id:'s'+Date.now().toString(36), date:haftaBugun(), sub:sub, konu:konu,
                  q:q, yap:0, s:0, rutin:false, txt:'', kendi:true });
   save(); render();
 }
@@ -2891,7 +2895,7 @@ function tavsiyeHesap(){
   // DEVREDEN ÖNCE: geçmiş haftalardan yapılmamış (s!==1) konuları en eski önce planın başına al.
   const devrSecim=[];
   if(devredenOnceAcik()){
-    const wkn=weekKey(today()), grld=new Set();
+    const wkn=weekKey(haftaBugun()), grld=new Set();
     (D.tasks||[]).filter(t=>!t.rutin && t.konu && t.sub && t.s!==1 && weekKey(t.date)<wkn)
       .sort((a,b)=>a.date.localeCompare(b.date))
       .forEach(t=>{
@@ -2917,7 +2921,7 @@ function devredenOnceSet(v){ try{ localStorage.setItem('biyoser_devreden_once', 
 function tavsiyeUygula(){
   const r=tavsiyeHesap();
   if(r.durum!=='ok' || !r.secim.length){ alert('Verilecek uygun konu bulunamadı.'); return; }
-  const gun=today();
+  const gun=haftaBugun();
   r.secim.forEach((x,i)=>{
     // Devreden konu: yeni ödev oluşturma — mevcut ödevi bu haftaya taşı.
     if(x.devreden && x.taskId){
@@ -2933,7 +2937,7 @@ function tavsiyeHaftalikKart(){
   const r=tavsiyeHesap();
   /* Bu hafta zaten ödev alındıysa düğme "bu haftanın ödevi" değil,
      "yeni ödev" der; yoksa öğrenci ikinci kez basmaya çekiniyor. */
-  const buHaftaVar=(D.tasks||[]).some(t=>!t.rutin && t.konu && weekKey(t.date)===weekKey(today()));
+  const buHaftaVar=(D.tasks||[]).some(t=>!t.rutin && t.konu && weekKey(t.date)===weekKey(haftaBugun()));
   const ADMAP=Object.fromEntries(subs(D));
   const sar=(ic)=>`<div class="card" style="border:1px solid var(--vurgu)"><h2>Bu haftanın planı<small>Ön koşul + çekirdek + güvenlik payı konuları; seni sınava kadar yetiştiren otomatik plan.</small></h2><div class="body">${ic}</div></div>`;
   if(r.durum==='agirlik') return sar(`<div class="flag warn"><span class="ic">i</span><span>Konu ağırlık verisi yüklenemedi; plan hesaplanamıyor.</span></div>`);
@@ -3040,7 +3044,7 @@ function soloKabulSeridi(wk){
 }
 
 function vOdev(){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   /* SADECE BU HAFTANIN RUTİNLERİ. D.tasks rutinleri her hafta yeniden
      biriktiriyor; süzgeçsiz bırakılınca "Sabit rutin" kartı 4 aylık geçmişi
      listeliyordu (ölçüldü: 16 satır, oysa bu hafta 1). Rutinler devretmez —
@@ -4012,7 +4016,7 @@ function ogrOrtUyum(){
   return rs.length?Math.round(rs.reduce((a,b)=>a+b,0)/rs.length):null;
 }
 function ogrDevreden(){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   return (D.tasks||[]).filter(t=>!t.rutin && t.konu && t.s!==1 && weekKey(t.date)<wk).length;
 }
 /* Koçtaki sonDeneme ile aynı: son deneme, aynı türden bir önceki denemeyle karşılaştırılır; branş sayılmaz. */
@@ -4694,7 +4698,7 @@ function vKilavuz(){
     <div class="flag warn" style="margin-top:10px"><span class="ic">!</span><span>
       <b>Kaç soru çözeceğini yazmazsan programa yerleşmez</b> — süre o sayıdan hesaplanıyor.
       Rutinler haftalıktır; yeni hafta başında aynı karttan
-      <b>"geçen haftanın rutinlerini geri getir"</b> ile hepsini tek tıkla eklersin.</span></div>
+      <b>"geçen haftanın rutinlerini geri getir"</b> ile hepsini tek tıkla eklersin. Yeni hafta Pazar saat 18:00'de başlar.</span></div>
   </div></div>
 
   ${sunucu?`
@@ -6015,7 +6019,7 @@ function ornekVeriUret(){
     const fark=Math.round((hedefTs-Math.max.apply(null,ts))/gun);
     liste.forEach(x=>{ if(x.date) x.date=gunKaydir(x.date,fark); });
   };
-  let hafta; try{ hafta=new Date(weekKey(today())+'T00:00').getTime(); }catch(e){ hafta=Date.now(); }
+  let hafta; try{ hafta=new Date(weekKey(haftaBugun())+'T00:00').getTime(); }catch(e){ hafta=Date.now(); }
   /* ÖDEVLERDE TAM HAFTA kaydırma: en yeni ödevi doğrudan bu haftaya çekmek,
      o ödev haftanın sonundaysa bütün haftayı geriye itiyor ve "bu hafta"
      boş kalıyordu. Haftanın gününü koruyarak hafta hafta kaydır. */

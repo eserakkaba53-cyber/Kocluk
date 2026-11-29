@@ -2494,11 +2494,11 @@ function haftaKalan(st){
    Geçmiş haftalardan kalan, henüz "Yapıldı" olmayan konu ödevleri.
    Rutinler devretmez (haftalık tekrar eden iş). */
 function haftaFarki(ds){
-  const a=new Date(weekKey(ds)+'T00:00'), b=new Date(weekKey(today())+'T00:00');
+  const a=new Date(weekKey(ds)+'T00:00'), b=new Date(weekKey(haftaBugun())+'T00:00');
   return Math.round((b-a)/604800000);
 }
 function devredenler(st){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   return (st.tasks||[]).filter(t=>!t.rutin && t.konu && t.s!==1 && weekKey(t.date)<wk)
     .sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -2537,13 +2537,13 @@ const RUTIN_VAR=[{ad:'Paragraf',sub:'tyt_tur',konu:'',adet:100,dks:1.5},{ad:'Pro
 function rutinler(){ const r=DB.rutin||(DB.rutin=RUTIN_VAR.map(x=>({...x}))); r.forEach(x=>{if(x.dks===undefined)x.dks=1.5;}); return r; }
 function rutinVar(st,wk){ return st.tasks.filter(t=>t.rutin&&weekKey(t.date)===wk); }
 function rutinEkle(sessiz){
-  const st=cur(), wk=weekKey(today());
+  const st=cur(), wk=weekKey(haftaBugun());
   const mevcut=new Set(rutinVar(st,wk).map(t=>t.konu));
   const muaf=(typeof rutinCikarSet==='function')?rutinCikarSet(st):new Set();   // bu hafta elle çıkarılanlar
   let n=0;
   rutinler().forEach(r=>{
     if(mevcut.has(r.ad)||muaf.has(r.ad)) return;
-    st.tasks.push({id:uid(),date:today(),type:'h',sub:r.sub,konu:r.ad,konuRef:r.konu||'',q:r.adet,dks:r.dks,yap:0,txt:r.konu?('Konu: '+r.konu):'Sabit haftalık rutin',s:0,rutin:true});
+    st.tasks.push({id:uid(),date:haftaBugun(),type:'h',sub:r.sub,konu:r.ad,konuRef:r.konu||'',q:r.adet,dks:r.dks,yap:0,txt:r.konu?('Konu: '+r.konu):'Sabit haftalık rutin',s:0,rutin:true});
     n++;
   });
   save(); render();
@@ -2557,23 +2557,23 @@ function rutinEkle(sessiz){
 const CIKARKEY='biyoser_tavsiye_cikar';
 function tavsiyeCikarOku(){ try{ return JSON.parse(localStorage.getItem(CIKARKEY)||'{}'); }catch(e){ return {}; } }
 function tavsiyeCikarSet(st){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   return new Set(tavsiyeCikarOku()[st.id+'|'+wk]||[]);
 }
 function tavsiyeCikarYaz(m){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   for(const k in m){ if(k.split('|').pop()!==wk) delete m[k]; }   // eski haftalar temizlenir
   try{ localStorage.setItem(CIKARKEY, JSON.stringify(m)); }catch(e){}
 }
 function tavsiyeCikar(sub,konu){
   const st=cur(); if(!st) return;
-  const m=tavsiyeCikarOku(), k=st.id+'|'+weekKey(today());
+  const m=tavsiyeCikarOku(), k=st.id+'|'+weekKey(haftaBugun());
   (m[k]=m[k]||[]).push(sub+'|'+konu);
   tavsiyeCikarYaz(m); render();
 }
 function tavsiyeCikarGeriAl(){
   const st=cur(); if(!st) return;
-  const m=tavsiyeCikarOku(); delete m[st.id+'|'+weekKey(today())];
+  const m=tavsiyeCikarOku(); delete m[st.id+'|'+weekKey(haftaBugun())];
   tavsiyeCikarYaz(m); render();
 }
 /* ===== HAFTALIK TABLODAN ÖDEV ÇIKARMA =====
@@ -2583,9 +2583,9 @@ function tavsiyeCikarGeriAl(){
    yine gelir. Bu haftaki "ödevleri ver" de onu geri eklemez. */
 const RUTCIKARKEY='biyoser_rutin_cikar';
 function rutinCikarOku(){ try{ return JSON.parse(localStorage.getItem(RUTCIKARKEY)||'{}'); }catch(e){ return {}; } }
-function rutinCikarSet(st){ return new Set(rutinCikarOku()[st.id+'|'+weekKey(today())]||[]); }
+function rutinCikarSet(st){ return new Set(rutinCikarOku()[st.id+'|'+weekKey(haftaBugun())]||[]); }
 function rutinCikarYaz(m){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   for(const k in m){ if(k.split('|').pop()!==wk) delete m[k]; }
   try{ localStorage.setItem(RUTCIKARKEY, JSON.stringify(m)); }catch(e){}
 }
@@ -2596,7 +2596,7 @@ function haftaOdevCikar(id){
   if(!confirm('“'+(t.konu||'Ödev')+'” bu haftadan çıkarılacak.\nOtomatik plan bu konuyu BU HAFTA yeniden önermez; gelecek hafta konu hâlâ bitmemişse plana geri girer.\nDevam?')) return;
   st.tasks=st.tasks.filter(x=>x.id!==id);
   if(t.sub&&t.konu){
-    const m=tavsiyeCikarOku(), k=st.id+'|'+weekKey(today());
+    const m=tavsiyeCikarOku(), k=st.id+'|'+weekKey(haftaBugun());
     (m[k]=m[k]||[]).push(t.sub+'|'+t.konu);
     tavsiyeCikarYaz(m);
   }
@@ -2608,7 +2608,7 @@ function haftaRutinCikar(id){
   const t=(st.tasks||[]).find(x=>x.id===id); if(!t) return;
   if(!confirm('“'+(t.konu||'Rutin')+'” YALNIZCA bu haftadan çıkarılacak.\nRutin tanımı durur; gelecek haftalarda yine gelir.\nDevam?')) return;
   st.tasks=st.tasks.filter(x=>x.id!==id);
-  const m=rutinCikarOku(), k=st.id+'|'+weekKey(today());
+  const m=rutinCikarOku(), k=st.id+'|'+weekKey(haftaBugun());
   (m[k]=m[k]||[]).push(t.konu);
   rutinCikarYaz(m);
   if(!st.ornek) save();
@@ -2650,7 +2650,7 @@ function rutinYeni(){
 function rutinKart(st, wk){
   // Örnek (donmuş) öğrencide kalıcı ödev hafta geçse de görünsün: son rutin haftasına sabitle.
   if(st.ornek) wk = sonRutinHafta(st) || wk;
-  wk = wk || weekKey(today());
+  wk = wk || weekKey(haftaBugun());
   const rv=rutinVar(st,wk), liste=rutinler();
   // Örnek (donmuş) öğrencide "eksik rutin ekle" nag'ı gösterme; sadece kalıcı ödevi göster.
   const eksik = st.ornek ? [] : liste.filter(r=>!rv.find(t=>t.konu===r.ad));
@@ -3332,7 +3332,7 @@ function b64e(s){const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.le
 function b64d(s){return new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));}
 function hashKod(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36);}
 function paketIcerik(st){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   const t=st.tasks.filter(x=>weekKey(x.date)>=wk || (!x.rutin&&x.konu&&x.s!==1&&weekKey(x.date)<wk));
   return {odev:t.length, rutin:t.filter(x=>x.rutin).length, konu:t.filter(x=>!x.rutin).length,
     deneme:Math.min(12,(st.exams||[]).length),
@@ -3385,7 +3385,7 @@ function konuAcik(k){
 /* Paket: öğrencinin tüm kaydı. Konu adları indeks, denemeler net olarak sıkıştırılır.
    Link 7000 karakteri aşarsa geçmiş kademeli kısaltılır — link her zaman açılır. */
 function paketUret(st,zorla,limitEx,limitGor){
-  const wk=weekKey(today());
+  const wk=weekKey(haftaBugun());
   const eX = limitEx===undefined?12:limitEx;
   const eG = limitGor===undefined?30:limitGor;
   const denemeler=(eX>0?[...st.exams].sort((a,b)=>a.date.localeCompare(b.date)).slice(-eX):[])
@@ -3547,9 +3547,13 @@ const net=(d,y)=>d-y/4;
 /* ★ 16 Eyl 2026 — YEREL GÜN. toISOString() UTC günü verir; Türkiye'de
    00:00-03:00 arasında dünün tarihi çıkıyordu: o saatte verilen ödev
    düne, Pazartesi gecesi verilen ödev GEÇEN HAFTAYA düşüyordu (ölçüldü:
-   Pzt 01:30'da weekKey(today()) bir önceki haftayı veriyordu). */
+   Pzt 01:30'da weekKey(haftaBugun()) bir önceki haftayı veriyordu). */
 const today=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
 function weekKey(ds){const d=new Date(ds+'T00:00');const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d.toISOString().slice(0,10);}
+/* ★ 29 Kas 2026 — HAFTA PAZAR 18:00'DE BİTER. Koç Pazar akşamı yeni
+   haftanın ödevini verir: 18:00'den sonra "bu hafta" ertesi haftadır, yeni
+   ödev Pazartesi tarihine yazılır. Ödev tarihleri ve hafta anahtarları aynı kalır. */
+function haftaBugun(){ const d=new Date(); if(d.getDay()===0&&d.getHours()>=18) d.setDate(d.getDate()+1); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 /* ★ 17 Eyl 2026 — weekKey Türkiye'de PAZAR tarihi veriyor (yerel Pazartesi
    gece yarısı UTC'ye çevrilince). Anahtar kayıt adı olduğu için değişmez;
    ekrana ve veli metnine Pazartesi olarak basılır. */
@@ -3560,7 +3564,7 @@ function haftaGoster(wk){ const d=new Date(wk+'T00:00'); if(d.getDay()===0) d.se
 function sonDoluHafta(st){
   let mx=null;
   (st.tasks||[]).forEach(t=>{ const w=weekKey(t.date); if(mx===null||w>mx) mx=w; });
-  return mx || weekKey(today());
+  return mx || weekKey(haftaBugun());
 }
 /* Örnek öğrencide kalıcı (rutin) ödevi göstermek için: rutin içeren en son hafta. */
 function sonRutinHafta(st){
@@ -3974,7 +3978,7 @@ function render(){
   /* Program ızgarası innerHTML'den SONRA kurulur — render() her seferinde
      DOM'u siliyor, motor durumu kendi içinde tutuyor. */
   if(TAB==='hafta' && typeof progMont==='function'){
-    try{ progMont(st, st.ornek?sonDoluHafta(st):weekKey(today())); }catch(e){ console.warn('program:',e); }
+    try{ progMont(st, st.ornek?sonDoluHafta(st):weekKey(haftaBugun())); }catch(e){ console.warn('program:',e); }
   }
   if(_aid){ const _el=document.getElementById(_aid);
     if(_el){ try{ _el.focus({preventScroll:true}); if(_s!==null&&('setSelectionRange' in _el)) _el.setSelectionRange(_s,_e); }catch(x){} } }
@@ -3995,12 +3999,12 @@ function vDurum(st){
 
   // haftalar
   const ws=lastWeeks(st,6);
-  const lastW=ws[0]&&ws[0].wk===weekKey(today())?ws[0]:null;   // bu hafta ödev yoksa eski haftanın oranı "Bu hafta" diye yazılmasın
+  const lastW=ws[0]&&ws[0].wk===weekKey(haftaBugun())?ws[0]:null;   // bu hafta ödev yoksa eski haftanın oranı "Bu hafta" diye yazılmasın
 
   // uyarılar
   const F=[];
   /* Bitmemiş hafta sayılmaz: hafta başında oran doğal olarak düşük, pazartesi yanlış alarm verirdi. */
-  const wsTam=ws.filter(w=>w.wk!==weekKey(today()));
+  const wsTam=ws.filter(w=>w.wk!==weekKey(haftaBugun()));
   if(wsTam.length>=2&&wsTam[0].rate!==null&&wsTam[1].rate!==null&&wsTam[0].rate<50&&wsTam[1].rate<50)
     F.push(['bad','!','Ödev uyumu iki hafta üst üste %50 altında. Planı kısalt, görüşme ayarla.']);
   /* Aynı türden son üç deneme (sonDeneme ile aynı kural): TYT'nin toplamı AYT'ninkiyle kıyaslanmaz. */
@@ -4317,7 +4321,7 @@ function kokSec(id){ KOKSEC=(KOKSEC===id)?null:id; render(); }
 /* Isı haritasının 8 haftası: öğrencilerin en son ödevli haftası (bugünü geçmez) ve geriye doğru.
    Örnek öğrencilerin verisi geçmişte donmuş olduğu için bugünden saymak tabloyu boş bırakırdı. */
 function kokHaftalar(list){
-  const bu=weekKey(today()); let son='';
+  const bu=weekKey(haftaBugun()); let son='';
   list.forEach(s=>(s.tasks||[]).forEach(t=>{ const k=weekKey(t.date); if(k>son&&k<=bu) son=k; }));
   if(!son) son=bu;
   const t0=new Date(son+'T12:00').getTime()+86400000, out=[];
@@ -4330,7 +4334,7 @@ function kokVeri(st,wks,r){
   const oran=wks.map(w=>weekStats(st,w).rate);
   // İçinde bulunulan hafta bitmediği için ödevlerin çoğu bekliyor görünür; son 3 hafta uyumu tamamlanmış
   // haftalardan alınır (14 Eki 2026: hafta ortasında düzenli öğrenciler kadranda "rehavet" köşesine düşüyordu).
-  const tam=(wks[wks.length-1]===weekKey(today()))?oran.slice(0,-1):oran;
+  const tam=(wks[wks.length-1]===weekKey(haftaBugun()))?oran.slice(0,-1):oran;
   const u3=kokOrt(tam.slice(-3).filter(x=>x!==null));
   const t=kokTyt(st), k=Math.min(3,Math.floor(t.length/2));
   const nd=k?kokOrt(t.slice(-k))-kokOrt(t.slice(-2*k,-k)):null;   // son k TYT'nin ortalaması, önceki k'ya göre
@@ -4385,7 +4389,7 @@ function kokIsi(V,wks){
     : (a,b)=>sira[a.r.sev]-sira[b.r.sev]||((a.u3===null?999:a.u3)-(b.u3===null?999:b.u3)));
   // Genel düşüş: haftanın ortalaması bütün haftaların ortalamasından 12 puan aşağıdaysa (en az 3 öğrenci verisiyle).
   const hOrt=wks.map((w,i)=>{ const a=V.map(v=>v.oran[i]).filter(x=>x!==null); return a.length>=3?kokOrt(a):null; });
-  const gOrt=kokOrt(hOrt.filter((x,i)=>x!==null&&!(i===wks.length-1&&wks[i]===weekKey(today()))));   // bitmemiş hafta ortalamayı düşürmesin
+  const gOrt=kokOrt(hOrt.filter((x,i)=>x!==null&&!(i===wks.length-1&&wks[i]===weekKey(haftaBugun()))));   // bitmemiş hafta ortalamayı düşürmesin
   // Son sütun dışarıda: içinde bulunulan hafta henüz bitmediği için ödevlerin çoğu bekliyor görünür.
   const dip=hOrt.map((x,i)=>i<wks.length-1&&x!==null&&gOrt!==null&&x<=gOrt-12);
   const hc=x=>x===null?'kh-yok':x>=80?'kh-ok':x>=60?'kh-orta':'kh-kot';
@@ -4539,7 +4543,7 @@ function veliHaftaSure(st,wk){
 }
 function veliCozulen(st,wk){ return (st.tasks||[]).filter(t=>weekKey(t.date)===wk).reduce((a,t)=>a+(+t.yap||0),0); }
 function veliVeri(st){
-  const wk = st.ornek ? sonDoluHafta(st) : weekKey(today());
+  const wk = st.ornek ? sonDoluHafta(st) : weekKey(haftaBugun());
   const ws = weekStats(st,wk);
   const wkTasks = (st.tasks||[]).filter(t=>weekKey(t.date)===wk);
   return {wk, ws, cozulen:veliCozulen(st,wk), sure:veliHaftaSure(st,wk), d:sonDeneme(st),
@@ -4841,7 +4845,7 @@ function blokAyir(st){
 function vHafta(st){
   const a=avgNets(st,3), bl=blokAyir(st);
   const ex=[...st.exams].sort((x,y)=>y.date.localeCompare(x.date)).slice(0,3);
-  const wk = st.ornek ? sonDoluHafta(st) : weekKey(today());
+  const wk = st.ornek ? sonDoluHafta(st) : weekKey(haftaBugun());
   const ws=weekStats(st,wk), hy=haftaYuku(st,wk);
   const tasks=st.tasks.filter(t=>weekKey(t.date)===wk).sort((x,y)=>x.date.localeCompare(y.date));
 
@@ -5038,7 +5042,7 @@ function kopyala(id){
    Sen Claude'a yapıştırırsın. Anahtar yok, dış bağlantı yok. */
 let AIISIM=false;
 function aiSorular(st){
-  const S=[], a=avgNets(st,3), wk=weekKey(today());
+  const S=[], a=avgNets(st,3), wk=weekKey(haftaBugun());
   // 1) ödev uyumu
   const ws=lastWeeks(st,4).filter(w=>w.rate!==null && w.wk!==wk);   // bitmemiş hafta sayılmaz
   if(ws.length>=2 && ws[0].rate<50 && ws[1].rate<50)
@@ -5129,7 +5133,7 @@ function aiMetin(st){
     L.push(`  ${nm}: %${s.total?Math.round(s.done/s.total*100):0} bitti (${s.done}/${s.total})${eks.length?' · eksik işaretli: '+eks.slice(0,4).join(', '):''}`);});
   L.push('');
   // odev
-  const wk=weekKey(today()), ws=weekStats(st,wk), dev=devredenler(st);
+  const wk=weekKey(haftaBugun()), ws=weekStats(st,wk), dev=devredenler(st);
   L.push('— ÖDEV DURUMU —');
   L.push('Son haftalar uyum: '+(lastWeeks(st,4).map(w=>w.wk.slice(5)+' %'+(w.rate??'—')).join('  ·  ')||'veri yok'));
   const bu=st.tasks.filter(t=>weekKey(t.date)===wk);
@@ -5170,7 +5174,7 @@ let AIGOSTER=false;
 
 /* kural tabanlı hafta notu */
 function haftaMetni(st){
-  const a=avgNets(st,3), wk=weekKey(today());
+  const a=avgNets(st,3), wk=weekKey(haftaBugun());
   const tasks=st.tasks.filter(t=>weekKey(t.date)===wk).sort((x,y)=>x.date.localeCompare(y.date));
   const L=[];
   L.push(`${st.name} — ${haftaGoster(wk)} haftası`);
@@ -5465,7 +5469,7 @@ function tavsiyeHesap(st){
   // havuzda yoktur; çakışma olmaz.
   const devrSecim=[];
   if(devredenOnceAcik()){
-    const wkn=weekKey(today()), grld=new Set();
+    const wkn=weekKey(haftaBugun()), grld=new Set();
     (st.tasks||[]).filter(t=>!t.rutin && t.konu && t.sub && t.s!==1 && weekKey(t.date)<wkn)
       .sort((a,b)=>a.date.localeCompare(b.date))
       .forEach(t=>{
@@ -5492,7 +5496,7 @@ function tavsiyeUygula(){
   const st=cur(); if(!st) return;
   const r=tavsiyeHesap(st);
   if(r.durum!=='ok' || !r.secim.length){ alert('Verilecek uygun konu bulunamadı.'); return; }
-  const gun=today();
+  const gun=haftaBugun();
   r.secim.forEach(x=>{
     // Devreden konu: yeni ödev OLUŞTURMA — mevcut ödevi bu haftaya taşı (kopya birikmesin).
     if(x.devreden && x.taskId){
@@ -5512,7 +5516,7 @@ function tavsiyeUygula(){
    Yalnızca gerçek öğrenciler işlenir (örnek/demo öğrenciler dokunulmaz). */
 function otomatikOdevYenile(){
   const AUTO='Tavsiye edilen haftalık plan';
-  let wkn; try{ wkn=weekKey(today()); }catch(e){ return; }
+  let wkn; try{ wkn=weekKey(haftaBugun()); }catch(e){ return; }
   (DB.students||[]).forEach(st=>{
     if(!st || st.ornek) return;
     const acikOto = t => t.txt===AUTO && t.s!==1 && (function(){try{return weekKey(t.date)===wkn;}catch(e){return false;}})();
@@ -5521,7 +5525,7 @@ function otomatikOdevYenile(){
     st.tasks = (st.tasks||[]).filter(t=>!acikOto(t));    // eski açık otomatik ödevleri temizle
     const r = tavsiyeHesap(st);
     if(r.durum!=='ok' || !r.secim.length) return;
-    const gun=today();
+    const gun=haftaBugun();
     r.secim.forEach(x=>{
       if(x.devreden && x.taskId){
         const old=(st.tasks||[]).find(t=>t.id===x.taskId);
@@ -5635,7 +5639,7 @@ function vOdev(st){
   <div class="grid2">
   <div class="card"><h2>Ödev ver<small>Ders → ünite → konu seç. Parantez içindeki süre yalnız konu çalışmasıdır; soru çözümü "Bu haftanın toplamı" satırına ayrıca eklenir.</small></h2><div class="body">
     <div class="fr">
-      <div><label class="f">Tarih</label><input type="date" id="tkD" value="${today()}"></div>
+      <div><label class="f">Tarih</label><input type="date" id="tkD" value="${haftaBugun()}"></div>
       <div><label class="f">Tür</label><select id="tkT"><option value="h" ${ODEVTUR==='h'?'selected':''}>Haftalık</option><option value="g" ${ODEVTUR==='g'?'selected':''}>Günlük</option></select></div>
       <div><label class="f">Soru hedefi <span style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink-3)">(boş = otomatik)</span></label><input type="number" id="tkQ" min="0" placeholder="otomatik"></div>
     </div>
@@ -5663,7 +5667,7 @@ function vOdev(st){
     <div class="fr"><div style="flex:1"><label class="f">Not (isteğe bağlı)</label>
       <input type="text" id="tkX" placeholder="ör. önce konu tekrarı, sonra orta-zor sorular"></div></div>
     <button class="btn" onclick="addTask()">Ödevi ekle</button>
-    ${(()=>{const wk=weekKey(today());
+    ${(()=>{const wk=weekKey(haftaBugun());
       /* Tek kaynak: haftaYuku(). Eskiden burada soru çözüm süresi hiç
          sayılmıyordu, bu yüzden Ödevler / Haftalık / Program üç farklı
          sayı gösteriyordu. */
@@ -5857,7 +5861,7 @@ function hizliAta(sk,konu,unite){
   const st=cur();
   const q=+document.getElementById('hzQ')?.value||hedefSoru(sk,konu);
   const tr=document.getElementById('hzT')?.value||'h';
-  st.tasks.push({id:uid(),date:today(),type:tr,sub:sk,konu,q,txt:'',s:0,yap:0});
+  st.tasks.push({id:uid(),date:haftaBugun(),type:tr,sub:sk,konu,q,txt:'',s:0,yap:0});
   save(); render();
 }
 function hizliKart(st){
@@ -5951,7 +5955,7 @@ function odevOzetler(st,wks){
     return `<div class="od-s">${dersIkon(k)}<span>${subName(k)} <span style="color:var(--ink-3)">· ${d.n}</span></span>
       <span class="od-c"><b style="width:${u||0}%;background:${renk(u)}"></b></span><em>${u===null?'—':'%'+u}</em></div>`; }).join('');
   const son=wks.slice(0,6).map(w=>({w,s:weekStats(st,w)}));
-  const buWk=weekKey(today());   // bitmemiş hafta ortalamaya girmez (Kokpit ve Durum'daki kuralın aynısı)
+  const buWk=weekKey(haftaBugun());   // bitmemiş hafta ortalamaya girmez (Kokpit ve Durum'daki kuralın aynısı)
   const ort=son.filter(x=>x.s.rate!==null && x.w!==buWk);
   const ortU=ort.length?Math.round(ort.reduce((a,x)=>a+x.s.rate,0)/ort.length):null;
   return `<div class="grid2">
@@ -6016,7 +6020,7 @@ function addTask(){
   const konu=document.getElementById('tkK').value;
   if(!konu){alert('Konu seç.');return;}
   ODEVTUR=document.getElementById('tkT').value;
-  st.tasks.push({id:uid(),date:document.getElementById('tkD').value||today(),type:ODEVTUR,
+  st.tasks.push({id:uid(),date:document.getElementById('tkD').value||haftaBugun(),type:ODEVTUR,
     sub:odevDers(st),konu,q:(+document.getElementById('tkQ').value||hedefSoru(odevDers(st),konu)),txt:document.getElementById('tkX').value.trim(),s:0});
   save(); render();
 }
@@ -6274,7 +6278,7 @@ function karsilamaAc(){
           '<li><b>Öğrenciyi oluştur.</b> Sol alttaki "+ Öğrenci ekle" ile başla; adını, sınıfını ve alanını (Sayısal / EA / Sözel / Dil) gir.</li>'+
           '<li><b>Hedefini belirle.</b> "Hedef" sekmesinden YÖK verisiyle hedef bölümü seç. Taban puan, başarı sırası ve <b>ders ders hedef netler</b> otomatik dolar.</li>'+
           '<li><b>Öğrenciyi davet et.</b> "Öğrenci bilgileri" sekmesinden <b>davet kodunu üret</b> ve WhatsApp\'la gönder — öğrenci tek tıkla kendi hesabını açar. Bunun için önce öğrencinin (ve velinin) <b>telefon numarasını gir</b>; davet ve haftalık raporlar bu numaradan gider. <span style="color:var(--ink-3)">(Sunucu, kod üretmeden önce veli onayı kartının dolmasını ister.)</span></li>'+
-          '<li><b>Ödev ver.</b> "Ödevler" sekmesinden üç yolla:<br>· <b>Tavsiye edilen haftalık ödev</b> — sistemin öğrenciye özel otomatik planını tek tuşla ver.<br>· <b>Ödev ver</b> — ders → ünite → konu seç, elle ver (soru sayısı otomatik önerilir).<br>· <b>Hızlı ödev ata</b> — sıradaki konuyu tek tıkla ver.<br>"Rutin" ile her hafta tekrarlayan işleri (paragraf, problem) tanımlarsın.</li>'+
+          '<li><b>Ödev ver.</b> "Ödevler" sekmesinden üç yolla:<br>· <b>Tavsiye edilen haftalık ödev</b> — sistemin öğrenciye özel otomatik planını tek tuşla ver.<br>· <b>Ödev ver</b> — ders → ünite → konu seç, elle ver (soru sayısı otomatik önerilir).<br>· <b>Hızlı ödev ata</b> — sıradaki konuyu tek tıkla ver.<br>"Rutin" ile her hafta tekrarlayan işleri (paragraf, problem) tanımlarsın.<br>Hafta Pazar saat 18:00 olunca biter. Pazar akşamı verdiğin ödev yeni haftaya yazılır ve öğrenci onu hemen görür.</li>'+
           '<li><b>Denemeleri gir.</b> "Denemeler" sekmesinden iki yol:<br>· <b>Karneden okut</b> (en kolayı) — deneme karnesinin (metni seçilebilen PDF) metnini yapıştır; netler ve yanlış/boş konular otomatik çıkar.<br>· <b>Yeni deneme gir</b> — her dersin doğru/yanlış sayısını elle yaz, net otomatik hesaplanır.<br>Başlangıç için son 3 denemeyi girmen önerilir.</li>'+
         '</ol>'+
         /* 5 Eyl 2026 — kutuya eklenenler: haftalık çalışma saati uyarısı,
@@ -7085,7 +7089,7 @@ function yetisirBandi(gerekli, kat){
 function ornekOgrenciler(){
   if(_ORNEKLER && _ORNEKLER_HAZIR) return _ORNEKLER;   // AGIRLIK yüklendiyse artık sabit
   const liste=JSON.parse(ORNEKLER_HAM);
-  const anchorTs=new Date(haftaGoster(weekKey(today()))+'T00:00').getTime();   // bu haftanın başı (Pazartesi)
+  const anchorTs=new Date(haftaGoster(weekKey(haftaBugun()))+'T00:00').getTime();   // bu haftanın başı (Pazartesi)
   liste.forEach((o,k)=>{
     o.id=ORNEK_ONEK+(k+1); o.ornek=true;
     o.sinavTarihi=yerelGun(anchorTs+23*7*86400000); // görsel tutarlılık
@@ -7163,7 +7167,7 @@ function ornekOgrenciler(){
        yalnızca bu haftaya düşenler silinip ORNEK_RUTIN'dekilerle değiştirilir.
        Böylece hangi gün açılırsa açılsın "bu hafta" kartında 3 kalıcı ödev durur. */
     {
-      const buHafta=weekKey(today());
+      const buHafta=weekKey(haftaBugun());
       o.tasks=(o.tasks||[]).filter(t=>!(t.rutin && t.date && weekKey(t.date)===buHafta));
       const dersler=subs(o).map(x=>x[0]);
       const gecerli=new Set(dersler);
@@ -7200,7 +7204,7 @@ function ornekOgrenciler(){
            çelişki gibi duruyordu. Verilen işi tabana alıyoruz — ama
            yalnızca "yetişir mi" bandını DEĞİŞTİRMİYORSA. */
         const bant=x=>x>=1.30?3:x>=1.15?2:x>=1?1:0;
-        const wk0=weekKey(today());
+        const wk0=weekKey(haftaBugun());
         const verilen=(o.tasks||[]).filter(t=>weekKey(t.date)===wk0)
           .reduce((a,t)=>a + (t.rutin
               ? (t.q||0)*(t.dks||1.5)
