@@ -33,8 +33,15 @@ ret(new TypeError('Failed to fetch'));                         // ağ kopması
 ret({ name: 'AbortError', message: 'The user aborted a request.' });
 assert.strictEqual(giden.length, 1, 'gürültü atlanır');
 
+hata("TypeError: undefined is not an object (evaluating 'window.webkit.messageHandlers')");   // iOS uygulama içi tarayıcı
+hata('Uncaught ReferenceError: WebViewJavascriptBridge is not defined');                     // Android uygulama köprüsü
+ret(new Error('Java object is gone'));                                                       // Facebook/Instagram
+assert.strictEqual(giden.length, 1, 'uygulama içi tarayıcı köprüsü atlanır');
+
 ret(new Error('Kayıt bulunamadı'));
 assert.strictEqual(giden[1].p_mesaj, 'Yakalanmamış: Kayıt bulunamadı');
+hata('y is not defined', 'https://biyoser.com.tr/?utm_source=ig&fbclid=PAZXh0#x');
+assert.strictEqual(giden[2].p_kaynak, '/:12:3', 'kaynakta sorgu ve # yok');
 for (let i = 0; i < 10; i++) hata('hata ' + i);
 assert.strictEqual(giden.length, 5, 'sayfa başına en çok 5 kayıt');
-console.log('hata.js: 11 denetim geçti');
+console.log('hata.js: 13 denetim geçti');

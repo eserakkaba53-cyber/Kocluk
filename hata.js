@@ -5,8 +5,10 @@
    Kişisel veri gitmez: kullanıcı kimliği yok (anon anahtar), e-posta ve
    jetonlar maskelenir, sayfanın yalnız yolu yazılır (sorgu ve # jeton
    taşıyabilir). Sayfa başına en çok 5 kayıt, aynı hata bir kez. Tarayıcı
-   eklentilerinin hataları, ayrıntısız "Script error." ve ağ kopmaları
-   (kod hatası değil) atlanır. */
+   eklentilerinin hataları, ayrıntısız "Script error.", ağ kopmaları
+   (kod hatası değil) ve uygulama içi tarayıcıların (Instagram, Facebook,
+   bazı Android uygulamaları) sayfaya kendi eklediği köprü kodunun hataları
+   atlanır. Kaynak dosya adresinden de sorgu ve # kısmı atılır. */
 (function () {
   if (window.__hataKurulu || !window.fetch) return;
   window.__hataKurulu = true;
@@ -14,6 +16,9 @@
   var URL_ = 'https://hdcxmunvkxkffnsewfgp.supabase.co';
   var ANAHTAR = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkY3htdW52a3hrZmZuc2V3ZmdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1MzA4MDMsImV4cCI6MjEwMjEwNjgwM30.SypEvxn5QXwyLtKdMorumeFhv1_ED-EPwghwjdMSYNw';
   var AG = /^(TypeError: )?(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|The network connection was lost\.?)$|AbortError|aborted/i;
+  /* Uygulama içi tarayıcının köprüsü: bizim kodda bu adlar yok (iOS webkit.messageHandlers,
+     Android WebViewJavascriptBridge, Facebook/Instagram "Java object is gone"). */
+  var KOPRU = /webkit\.messageHandlers|WebViewJavascriptBridge|Java object is gone|Java bridge method/i;
   var gonderilen = 0, gorulen = {};
 
   function temizle(s, n) {
@@ -25,7 +30,7 @@
   }
 
   function gonder(mesaj, kaynak, yigin) {
-    if (!mesaj || gonderilen >= 5 || AG.test(mesaj)) return;
+    if (!mesaj || gonderilen >= 5 || AG.test(mesaj) || KOPRU.test(mesaj)) return;
     var anahtar = mesaj + '|' + kaynak;
     if (gorulen[anahtar]) return;
     gorulen[anahtar] = 1;
@@ -49,7 +54,7 @@
   window.addEventListener('error', function (e) {
     var dosya = e.filename || '';
     if (!e.message || e.message === 'Script error.' || /^[a-z-]+-extension:/i.test(dosya)) return;
-    gonder(e.message, dosya.replace(/^https?:\/\/[^/]+/, '') + ':' + e.lineno + ':' + e.colno,
+    gonder(e.message, dosya.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '') + ':' + e.lineno + ':' + e.colno,
            e.error && e.error.stack);
   });
   window.addEventListener('unhandledrejection', function (e) {
