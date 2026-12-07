@@ -4065,7 +4065,11 @@ function ogrOzetSatir(){
 }
 /* ---------- YÖK bölüm veritabanı ---------- */
 let ATLAS=null, ATLASDURUM='', ATLASARA='', ATLASSON=[], ATLASNOT='';
-const AKEY='ogrenci_atlas_v1';
+/* 8 Ara 2026: atlas.json 2026 taban puan ve sıralarıyla yenilendi. Tarayıcıda saklanan eski
+   kopya kendiliğinden yenilenmediği için anahtar değişti, eskisi silinir. Dosya her
+   yenilendiğinde sürümü bir artır. Satırın 13. alanı netlerin yılıdır. */
+const AKEY='ogrenci_atlas_v2';
+try{ localStorage.removeItem('ogrenci_atlas_v1'); }catch(e){}
 const LESS={1:'ayt_biy',2:'ayt_cog1',3:'ayt_cog2',4:'ayt_din',5:'ayt_fel',6:'ayt_fiz',7:'ayt_kim',
   8:'ayt_mat',9:'ayt_tar1',10:'ayt_tar2',11:'ayt_edb',13:'tyt_mat',15:'tyt_tur',16:'ydt'};
 const FEN={tyt_fiz:7,tyt_kim:7,tyt_biy:6}, SOS={tyt_tar:5,tyt_cog:5,tyt_fel:5,tyt_din:5};
@@ -4136,7 +4140,7 @@ function atlasSec(kod){
   if(r[9]!=null) D.hedef.rank=r[9].toLocaleString('tr-TR');
   if(r[8]!=null) D.hedef.tabanPuan=String(r[8]).replace('.',',');
   if(r[9]!=null) D.hedef.tabanSira=r[9].toLocaleString('tr-TR');
-  D.hedef.tabanYil=String(r[5]);
+  D.hedef.tabanYil=String(r[5]??'');
   const n=r[11]||{}, gecerli=new Set(subs(D).map(x=>x[0]));
   let yaz=0;
   for(const id in n){ const v=n[id];
@@ -4145,7 +4149,7 @@ function atlasSec(kod){
     else if(MAT[id]){ for(const k in MAT[id]) if(gecerli.has(k)){D.hedef.refNets[k]=Math.round(v*MAT[id][k]/40*100)/100;yaz++;} }
     else { const k=LESS[id]; if(k&&gecerli.has(k)){D.hedef.refNets[k]=v;yaz++;} } }
   ATLASSON=[]; ATLASARA=''; save(); render();
-  alert(`${r[2]} seçildi.\n\nTaban puan: ${r[8]??'—'}\nBaşarı sırası: ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'}\nKontenjan: ${r[6]??'—'}\nVeri yılı: ${r[5]}\n\n${yaz} ders için hedef net dolduruldu.\n\n${iletimNotu()}`);
+  alert(`${r[2]} seçildi.\n\nTaban puan: ${r[8]??'—'}\nBaşarı sırası: ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'}\nKontenjan: ${r[6]??'—'}\nTaban puan ve sıra yılı: ${r[5]??'—'}\nHedef netler: ${r[12]?r[12]+' yılında programa son yerleşen adayın netleri':'YÖK Atlas net verisi yok'}\n\n${yaz} ders için hedef net dolduruldu.\n\n${iletimNotu()}`);
 }
 
 /* ---------- hedefe uzaklık ---------- */
@@ -4253,7 +4257,7 @@ function vHedef(){
         ${ATLASSON.map(r=>`<div style="display:flex;gap:9px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line-soft)">
           <div style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(r[2])}</b>
             <div style="font-size:11px;color:var(--ink-3)">${esc(r[1])}${r[4]&&r[4]!=='Ücretsiz'?' · '+esc(r[4]):''}</div>
-            <div style="font-family:var(--mono);font-size:11px;color:var(--ink-2)">taban ${r[8]!=null?n1(r[8]):'—'} · sıra ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'} · ${r[5]}</div></div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--ink-2)">taban ${r[8]!=null?n1(r[8]):'—'} · sıra ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'} · ${r[5]??''}</div></div>
           <button class="btn mini" onclick="atlasSec(${r[0]})">seç</button></div>`).join('')}
       </div>`:(ATLASARA.trim().length>=3?'<div class="empty">Eşleşme yok.</div>':'<div class="hint" style="margin-top:8px">En az 3 harf yaz. Sadece kendi alanının bölümleri listelenir.</div>')}
       ${ATLASNOT?`<div class="hint" style="margin-top:8px;color:var(--warn)">${esc(ATLASNOT)}</div>`:''}

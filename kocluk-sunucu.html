@@ -2680,7 +2680,11 @@ const SOS={tyt_tar:5,tyt_cog:5,tyt_fel:5,tyt_din:5}; // TYT Sosyal 20 soru
 /* YÖK'teki matematik neti 40 soruluk testin (geometri dahil). Panelde matematik 30, geometri 10
    soru; net tek satıra yazılınca TYT Matematik hedefi 30'u aşıyor, geometri boş kalıyordu (3 Eki 2026). */
 const MAT={13:{tyt_mat:30,tyt_geo:10}, 8:{ayt_mat:30,ayt_geo:10}};
-const ATLASKEY='kocluk_atlas_v1';
+/* 8 Ara 2026: atlas.json 2026 taban puan ve sıralarıyla yenilendi. Tarayıcıda saklanan eski
+   kopya kendiliğinden yenilenmediği için anahtar değişti, eskisi silinir. Dosya her
+   yenilendiğinde sürümü bir artır. Satırın 13. alanı netlerin yılıdır. */
+const ATLASKEY='kocluk_atlas_v2';
+try{ localStorage.removeItem('kocluk_atlas_v1'); }catch(e){}
 async function atlasDepodan(){
   try{ if(window.storage){const r=await window.storage.get(ATLASKEY); if(r&&r.value) return JSON.parse(r.value);} }catch(e){}
   try{ const s=localStorage.getItem(ATLASKEY); if(s) return JSON.parse(s); }catch(e){}
@@ -2777,7 +2781,7 @@ function atlasSec(kod){
   st.dept=r[1]+' — '+r[2]+(r[4]&&r[4]!=='Ücretsiz'?' ('+r[4]+')':'');
   st.tabanPuan=r[8]!=null?String(r[8]).replace('.',','):'';
   st.tabanSira=r[9]!=null?r[9].toLocaleString('tr-TR'):'';
-  st.tabanYil=String(r[5]);
+  st.tabanYil=String(r[5]??'');
   st.kontenjan=r[6]!=null?r[6]:''; st.yerlesen=r[7]!=null?r[7]:''; st.ortObp=r[10]!=null?r[10]:'';
   if(!st.score&&r[8]!=null) st.score=String(Math.ceil(r[8]));
   if(!st.rank&&r[9]!=null) st.rank=r[9].toLocaleString('tr-TR');
@@ -2792,7 +2796,7 @@ function atlasSec(kod){
     else { const k=LESS[id]; if(k&&gecerli.has(k)){st.refNets[k]=v;yaz++;} }
   }
   ATLASSON=[]; ATLASARA=''; save(); render();
-  alert(`${r[2]} seçildi.\n\nTaban puan: ${r[8]??'—'}\nBaşarı sırası: ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'}\nKontenjan: ${r[6]??'—'} · Yerleşen: ${r[7]??'—'}\nOrtalama OBP: ${r[10]??'—'}\nVeri yılı: ${r[5]}\n\n${yaz} ders için hedef net dolduruldu.`);
+  alert(`${r[2]} seçildi.\n\nTaban puan: ${r[8]??'—'}\nBaşarı sırası: ${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'}\nKontenjan: ${r[6]??'—'} · Yerleşen: ${r[7]??'—'}\nSon yerleşenin OBP'si: ${r[10]??'—'}\nTaban puan ve sıra yılı: ${r[5]??'—'}\nHedef netler: ${r[12]?r[12]+' yılında programa son yerleşen adayın netleri':'YÖK Atlas net verisi yok'}\n\n${yaz} ders için hedef net dolduruldu.`);
 }
 
 /* ================= OTOMATİK YEDEKLEME =================
@@ -6921,7 +6925,7 @@ function vHedef(st){
         <table><thead><tr><th>Üniversite / Bölüm</th><th class="num">Taban</th><th class="num">Sıra</th><th class="num">Kont.</th><th class="num">Yıl</th><th></th></tr></thead><tbody>
         ${ATLASSON.map(r=>`<tr><td><b>${esc(r[2])}</b><div style="font-size:11.5px;color:var(--ink-3)">${esc(r[1])}${r[4]&&r[4]!=='Ücretsiz'?' · '+esc(r[4]):''}</div></td>
           <td class="num">${r[8]!=null?n1(r[8]):'—'}</td><td class="num">${r[9]!=null?r[9].toLocaleString('tr-TR'):'—'}</td>
-          <td class="num">${r[6]??'—'}</td><td class="num" style="color:var(--ink-3)">${r[5]}</td>
+          <td class="num">${r[6]??'—'}</td><td class="num" style="color:var(--ink-3)">${r[5]??'—'}</td>
           <td><button class="btn mini" onclick="atlasSec(${r[0]})">seç</button></td></tr>`).join('')}
         </tbody></table></div>`:(ATLASARA.trim().length>=3?'<div class="empty">Eşleşen program yok. Farklı kelime dene.</div>':'<div class="hint">En az 3 harf yaz. Üniversite ve bölümü birlikte yazabilirsin.</div>')}
       ${ATLASNOT?`<div class="hint" style="margin-top:8px;color:var(--warn)">${esc(ATLASNOT)}</div>`:''}
