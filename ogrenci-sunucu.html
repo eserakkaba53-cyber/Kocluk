@@ -932,7 +932,7 @@ html[data-kucuk="1"][data-gorunum="mobil"] .snav .menu-masa{display:block}
 <script src="program.js?v=20261003a"></script>
 <!-- Deneme konu analizi — koç ve öğrenci paneli ORTAK kullanır.
      Sürüm etiketi değişince burayı da artır. -->
-<script src="deneme.js?v=20261009a"></script>
+<script src="deneme.js?v=20261208a"></script>
 <!-- Karne PDF'ini yükleyip sayfa seçerek okuma — koç ve öğrenci paneli ORTAK.
      pdf.js yalnız dosya seçilince yüklenir. Sürüm etiketi değişince burayı da artır. -->
 <script src="karne-pdf.js?v=20261002"></script>
@@ -952,7 +952,23 @@ async function load(){
   try{ const s=localStorage.getItem(KEY); if(s) return JSON.parse(s); }catch(e){}
   return MEM;
 }
-async function save(){ if(typeof ORNEKMOD!=='undefined'&&ORNEKMOD) return; sunucuKaydet(); const s=JSON.stringify(D); MEM=D;
+/* ★ 8 Ara 2026 — BİTTİ ANI. "Bitirdi ama tutmamış" kartı yalnız konu Bitti
+   işaretlendikten sonraki denemeleri sayar. Sunucu anı konular.bitti_t'ye kendisi
+   yazar (tg_konu_bitti); yerelde işaretlenip henüz okunmamış konuya kayıtta şimdiki
+   an verilir, Bitti'den çıkan konunun anı silinir (sunucuyla aynı kural). */
+function bittiZamani(o,sub,konu){
+  if((((o.topics||{})[sub]||{})[konu]||0)!==2) return null;
+  return ((o.bittiT||{})[sub]||{})[konu] || new Date().toISOString();   // az önce işaretlendi
+}
+function bittiUzlas(o){
+  if(!o||o.ornek) return;
+  const b=o.bittiT=o.bittiT||{}, t=o.topics||{}, simdi=new Date().toISOString();
+  for(const sub in t) for(const konu in t[sub])
+    if(t[sub][konu]===2 && !(b[sub]&&b[sub][konu])) (b[sub]=b[sub]||{})[konu]=simdi;
+  for(const sub in b) for(const konu in b[sub])
+    if(((t[sub]||{})[konu]||0)!==2) delete b[sub][konu];
+}
+async function save(){ if(typeof ORNEKMOD!=='undefined'&&ORNEKMOD) return; bittiUzlas(D); sunucuKaydet(); const s=JSON.stringify(D); MEM=D;
   try{ if(window.storage){await window.storage.set(KEY,s); return;} }catch(e){}
   try{ localStorage.setItem(KEY,s); }catch(e){}
 }
@@ -1158,7 +1174,7 @@ async function ogrSunucudanOku(){
     sureler:(koc.ayarlar&&koc.ayarlar.sureler)||{},
     sorular:(koc.ayarlar&&koc.ayarlar.sorular)||{},
     kocAd:koc.ad||'', program:o.program||{},
-    tasks:[], exams:[], topics:{}, ekstra:[], hedef:null, not:'', sunucu:true
+    tasks:[], exams:[], topics:{}, bittiT:{}, ekstra:[], hedef:null, not:'', sunucu:true
   };
   odev.forEach(function(t){
     D2.tasks.push({ id:t.id, date:t.tarih, sub:t.ders, konu:t.konu||'', q:t.soru||0,
@@ -1173,6 +1189,7 @@ async function ogrSunucudanOku(){
   kon.forEach(function(c){
     D2.topics[c.ders]=D2.topics[c.ders]||{};
     D2.topics[c.ders][c.konu]=c.durum;
+    if(c.durum===2 && c.bitti_t){ D2.bittiT[c.ders]=D2.bittiT[c.ders]||{}; D2.bittiT[c.ders][c.konu]=c.bitti_t; }
   });
   izKurOgr(D2);   // sunucudan okunan hâlin izi: kayıtta yalnız fark gider
   return D2;
@@ -3124,6 +3141,7 @@ function vOdev(){
     (typeof SINAVANALIZ==='undefined' || !D) ? '' : SINAVANALIZ.riskKart(D.exams||[], {
       dersAdi: subName,
       durumOf: (sub,konu)=>((D.topics||{})[sub]||{})[konu]||0,
+      bittiOf: (typeof ORNEKMOD!=='undefined'&&ORNEKMOD) ? null : (sub,konu)=>bittiZamani(D,sub,konu),
       ekle: (typeof soloMu==='function' && soloMu()) ? 'soloOdevVer' : ''
     })}
 

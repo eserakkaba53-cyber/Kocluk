@@ -1081,7 +1081,7 @@ html[data-kucuk="1"][data-gorunum="mobil"] .rail-bot .masaustu-don{display:block
 <script src="program.js?v=20261003a"></script>
 <!-- Deneme konu analizi — koç ve öğrenci paneli ORTAK kullanır.
      Sürüm etiketi değişince burayı da artır. -->
-<script src="deneme.js?v=20261009a"></script>
+<script src="deneme.js?v=20261208a"></script>
 <!-- Karne PDF'ini yükleyip sayfa seçerek okuma — koç ve öğrenci paneli ORTAK.
      pdf.js yalnız dosya seçilince yüklenir. Sürüm etiketi değişince burayı da artır. -->
 <script src="karne-pdf.js?v=20261002"></script>
@@ -1365,8 +1365,25 @@ function kayitUyariYenile(){
   location.reload();
 }
 
+/* ★ 8 Ara 2026 — BİTTİ ANI. "Bitirdi ama tutmamış" kartı yalnız konu Bitti
+   işaretlendikten sonraki denemeleri sayar. Sunucu anı konular.bitti_t'ye kendisi
+   yazar (tg_konu_bitti); yerelde işaretlenip henüz okunmamış konuya kayıtta şimdiki
+   an verilir, Bitti'den çıkan konunun anı silinir (sunucuyla aynı kural). */
+function bittiZamani(o,sub,konu){
+  if((((o.topics||{})[sub]||{})[konu]||0)!==2) return null;
+  return ((o.bittiT||{})[sub]||{})[konu] || new Date().toISOString();   // az önce işaretlendi
+}
+function bittiUzlas(o){
+  if(!o||o.ornek) return;
+  const b=o.bittiT=o.bittiT||{}, t=o.topics||{}, simdi=new Date().toISOString();
+  for(const sub in t) for(const konu in t[sub])
+    if(t[sub][konu]===2 && !(b[sub]&&b[sub][konu])) (b[sub]=b[sub]||{})[konu]=simdi;
+  for(const sub in b) for(const konu in b[sub])
+    if(((t[sub]||{})[konu]||0)!==2) delete b[sub][konu];
+}
 async function save(){
   if(DEMO) return;              // tanıtım modunda yerel kayıt da yok
+  (DB.students||[]).forEach(bittiUzlas);
   sunucuyaKaydet();
   const s=JSON.stringify(DB); MEM=DB;
   try{ if(window.storage){await window.storage.set(KEY,s); return;} }catch(e){}
@@ -3061,7 +3078,7 @@ async function sunucudanOku(){
       resit:!!o.resit, veliAd:o.veli_ad||'', veliTel:o.veli_telefon||'',
       veliOnay:o.veli_onay||null, veliOnayNotu:o.veli_onay_notu||'',
       program:o.program||{},
-      tasks:[], exams:[], topics:{}, notlar:[], uygulanan:[]
+      tasks:[], exams:[], topics:{}, bittiT:{}, notlar:[], uygulanan:[]
     };
     yeni.students.push(st);
   });
@@ -3084,6 +3101,7 @@ async function sunucudanOku(){
     var s=harita[c.ogrenci_id]; if(!s) return;
     s.topics[c.ders]=s.topics[c.ders]||{};
     s.topics[c.ders][c.konu]=c.durum;
+    if(c.durum===2 && c.bitti_t){ s.bittiT[c.ders]=s.bittiT[c.ders]||{}; s.bittiT[c.ders][c.konu]=c.bitti_t; }
   });
   notl.forEach(function(n){
     var s=harita[n.ogrenci_id]; if(!s) return;
@@ -5631,6 +5649,7 @@ function vOdev(st){
     (typeof SINAVANALIZ==='undefined') ? '' : SINAVANALIZ.riskKart(st.exams||[], {
       dersAdi: subName,
       durumOf: (sub,konu)=>((st.topics||{})[sub]||{})[konu]||0,
+      bittiOf: st.ornek ? null : (sub,konu)=>bittiZamani(st,sub,konu),
       ekle: 'hizliAta', koc: true
     })}
 

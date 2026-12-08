@@ -34,14 +34,18 @@ window.SINAVANALIZ = (function(){
      içinde konu bazında BİR KEZ alınır.
 
      Eski kayıtlarda ss yoktur (o zaman kaydedilmiyordu) — onların oranı
-     hesaplanamaz, oran:null döner ve çağıran taraf ayrı gösterir. */
-  function tekrarEden(exams){
+     hesaplanamaz, oran:null döner ve çağıran taraf ayrı gösterir.
+
+     dahil(e, sub, konu) verilirse yalnız true dönen deneme-konu satırları
+     toplanır (riskKart: konu Bitti işaretlendikten sonraki denemeler). */
+  function tekrarEden(exams, dahil){
     var agg = {};
     (exams||[]).forEach(function(e){
       if(!e || !e.an || !e.an.length) return;
       var konuBazli = {};
       e.an.forEach(function(a){
         if(!a || !a.konu) return;
+        if(dahil && !dahil(e, a.sub, a.konu)) return;
         var k = a.sub + '||' + a.konu;
         var t = konuBazli[k];
         if(!t) t = konuBazli[k] = {sub:a.sub, unite:a.unite||'', konu:a.konu, ss:0, y:0, b:0};
@@ -155,16 +159,24 @@ window.SINAVANALIZ = (function(){
   }
 
   /* ── RİSKLİ KONULAR ──────────────────────────────────────────────
-     "İşleniyor" ya da "Bitti" işaretli AMA doğru oranı eşiğin altında
-     kalan konular. Görülmemiş konu buraya girmez: onun düşük çıkması
-     zaten beklenir, uyarılacak bir çelişki yoktur. Eksik işaretli de
-     girmez — öğrenci eksikliğini zaten biliyor.                       */
+     "Bitti" işaretli AMA doğru oranı eşiğin altında kalan konular.
+     8 Ara 2026: sayım öğrenci konuyu Bitti işaretledikten SONRA başlar
+     (riskKart'taki bittiOf). İşleniyor konu artık girmez: henüz bitti
+     denmemiş konunun düşük çıkması beklenir. Görülmemiş ve Eksik de
+     girmez.                                                            */
   function riskliler(satirlar, durumOf){
     var d = durumOf || function(){ return 0; };
     return zayiflar(satirlar).filter(function(r){
-      var s = d(r.sub, r.konu);
-      return s === 1 || s === 2;          // 1 İşleniyor · 2 Bitti
+      return d(r.sub, r.konu) === 2;      // 2 Bitti
     });
+  }
+
+  /* Zaman damgasının yerel (Türkiye) günü; boş ya da bozuksa null. */
+  function gunOf(t){
+    if(!t) return null;
+    var d = new Date(t);
+    if(isNaN(d.getTime())) return null;
+    return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
   }
 
   /* Yanıp sönen uyarı ışığının biçimi sayfaya BİR KEZ eklenir; iki
@@ -182,12 +194,20 @@ window.SINAVANALIZ = (function(){
     document.head.appendChild(st);
   }
 
-  /* opts: { dersAdi(sub), durumOf(sub,konu), ekle:'globalIslevAdi', baslik }
+  /* opts: { dersAdi(sub), durumOf(sub,konu), bittiOf(sub,konu), ekle:'globalIslevAdi', baslik }
      ekle: (sub, konu) alan global işlev adı — koçta hizliAta, koçsuz
-     öğrencide soloOdevVer. İkisi de soru sayısını kendisi buluyor. */
+     öğrencide soloOdevVer. İkisi de soru sayısını kendisi buluyor.
+     bittiOf: konunun Bitti işaretlendiği an (ISO zaman). Yalnız günü o
+     günden SONRA olan denemeler sayılır; denemenin saati kayıtlı olmadığı
+     için aynı gün yapılan deneme sayılmaz. bittiOf verilmezse (tanıtım
+     öğrencisi) bütün denemeler sayılır. */
   function riskKart(exams, opts){
     opts = opts || {};
-    var r = riskliler(tekrarEden(exams || []), opts.durumOf);
+    var dahil = opts.bittiOf ? function(e, sub, konu){
+      var g = gunOf(opts.bittiOf(sub, konu));
+      return !!g && !!e.date && String(e.date).slice(0,10) > g;
+    } : null;
+    var r = riskliler(tekrarEden(exams || [], dahil), opts.durumOf);
     if(!r.length) return '';
     bicimEkle();
     var ad = opts.dersAdi || function(s){ return s; };
@@ -210,9 +230,9 @@ window.SINAVANALIZ = (function(){
       '<h2><span class="sa-isik"></span>' +
       esc(opts.baslik || (opts.koc ? 'Bitirdi ama tutmamış — ' : 'Bitirdin ama tutmamış — ') + r.length + ' konu') +
       (opts.koc   // koç panelinde öğrenciden üçüncü kişiyle söz edilir
-        ? '<small>Öğrenci bu konuları işleniyor ya da bitti işaretlemiş, ama denemelerde doğru oranı ' +
+        ? '<small>Öğrenci bu konuları bitti işaretlemiş, ama işaretledikten sonraki denemelerde doğru oranı ' +
           '%' + Math.round(ZAYIF_ESIK*100) + '’nin altında. Haftalık ödeve ekleyip tekrar ettir.</small></h2>'
-        : '<small>Bu konuları işleniyor ya da bitti işaretledin, ama denemelerde doğru oranın ' +
+        : '<small>Bu konuları bitti işaretledin, ama işaretledikten sonraki denemelerde doğru oranın ' +
           '%' + Math.round(ZAYIF_ESIK*100) + '’nin altında. Haftalık ödeve ekleyip tekrar et.</small></h2>') +
       '<div class="body" style="padding:0;max-height:300px;overflow:auto"><table><tbody>' +
       satir + '</tbody></table></div></div>';
@@ -220,5 +240,5 @@ window.SINAVANALIZ = (function(){
 
   return { tekrarEden:tekrarEden, zayiflar:zayiflar, oransizlar:oransizlar,
            zayifKart:zayifKart, riskliler:riskliler, riskKart:riskKart,
-           ESIK:ZAYIF_ESIK };
+           gunOf:gunOf, ESIK:ZAYIF_ESIK };
 })();
