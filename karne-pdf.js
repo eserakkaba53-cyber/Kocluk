@@ -65,7 +65,46 @@ window.karnePdf = (function(){
       var t = o.transform, h = Math.hypot(t[2], t[3]) || o.height || 1;
       p.push({s: o.str, x: t[4], y: t[5], w: o.width, h: h});
     });
-    p.sort(function(a, b){ return b.y - a.y || a.x - b.x; });
+    var k = konuSutunlari(p);
+    if(!k) return yaz(p);
+    var ust = [], kol = k.sinir.concat([Infinity]).map(function(){ return []; });
+    p.forEach(function(o){
+      if(o.y >= k.y - SATIR_TOL * Math.min(k.h, o.h)) { ust.push(o); return; }   // başlık ve üstü
+      var i = 0;
+      while(i < k.sinir.length && o.x > k.sinir[i]) i++;
+      kol[i].push(o);
+    });
+    return [yaz(ust)].concat(kol.map(yaz)).filter(Boolean).join('\n');
+  }
+
+  /* ★ 13 Ara 2026 — ÇOK SÜTUNLU KONU TABLOSU. AKBİM "Sınav Sonuç Belgesi"
+     konu tablosunu yan yana üç sütunda akıtıyor; birinci sütun dolunca ders
+     ikinci sütunun başından sürüyor. Aynı yükseklikteki parçalar tek satıra
+     toplandığı için ikinci sütunun Kimya satırı birinci sütunun Türkçe
+     satırına yapışıyor, ders blokları karışıyordu (ölçüldü: 37 sayfanın 36'sında
+     dersler eksik ya da yanlış okundu). Başlık satırında "KONU ADI" ve "%"
+     hücreleri en az ikişer kez geçiyorsa başlığın altı sütunlara bölünür ve
+     sütunlar soldan sağa sırayla yazılır. Sınır, sütunun "%" başlığının sağ
+     kenarıdır: o sütunun sayıları bu kenardan önce başlar, sonraki sütunun konu
+     adı sonra. (Başlık ortalı olduğu için "KONU ADI" konumu sınır olamaz.)
+     Bu başlık yoksa hiçbir şey değişmez. */
+  function konuSutunlari(p){
+    var bas = p.filter(function(o){ return /^KONU( ADI)?$/i.test(o.s.trim()); });
+    for(var i = 0; i < bas.length; i++){
+      var b = bas[i], ayni = function(o){ return Math.abs(o.y - b.y) <= SATIR_TOL * Math.min(o.h, b.h); };
+      var konu = bas.filter(ayni);
+      var yuzde = p.filter(function(o){ return ayni(o) && o.s.trim() === '%'; })
+                   .sort(function(a, c){ return a.x - c.x; });
+      if(konu.length >= 2 && yuzde.length >= konu.length)
+        return {y: b.y, h: b.h, sinir: yuzde.slice(0, konu.length - 1).map(function(o){ return o.x + o.w; })};
+    }
+    return null;
+  }
+
+  /* Parçaları satırlara toplar: satırlar yukarıdan aşağı, parçalar soldan sağa. */
+  function yaz(p){
+    if(!p.length) return '';
+    p = p.slice().sort(function(a, b){ return b.y - a.y || a.x - b.x; });
     var sat = [];
     p.forEach(function(o){
       var s = sat[sat.length - 1];

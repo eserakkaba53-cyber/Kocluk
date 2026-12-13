@@ -935,7 +935,7 @@ html[data-kucuk="1"][data-gorunum="mobil"] .snav .menu-masa{display:block}
 <script src="deneme.js?v=20261208a"></script>
 <!-- Karne PDF'ini yükleyip sayfa seçerek okuma — koç ve öğrenci paneli ORTAK.
      pdf.js yalnız dosya seçilince yüklenir. Sürüm etiketi değişince burayı da artır. -->
-<script src="karne-pdf.js?v=20261002"></script>
+<script src="karne-pdf.js?v=20261213"></script>
 <!-- Yöneticiyle mesajlaşma — koç ve öğrenci paneli ORTAK kullanır. -->
 <script src="mesaj.js?v=20260917a"></script>
 <!-- kayıt sonrası e-posta onayı ekranı (altı kayıt yolu ortak) -->
@@ -1691,7 +1691,19 @@ const SUTUN_DUZEN=[
   { soru:[40,5,5,5,5,40,7,7,6,20,20,120],
     ders:['tyt_tur','tyt_tar','tyt_cog','tyt_fel','tyt_din','tyt_mat_top','tyt_fiz','tyt_kim','tyt_biy',null,null,null] },
   { soru:[40,20,40,20],
-    ders:['tyt_tur',null,'tyt_mat_top',null] }
+    ders:['tyt_tur',null,'tyt_mat_top',null] },
+  /* ★ 13 Ara 2026 — AKBİM "Sınav Sonuç Belgesi" (Türkiye Geneli denemeler). TYT
+     birleşik sütunlarla gelir: Sosyal 20, Temel Matematik 40 (geometri dahil),
+     Fen 20; ardından AYT ve YDT. Birleşikler parseKarne'de konu tablosuyla
+     bölünür (karneBilesikBol). grup: bütün sütunları 0 doğru 0 yanlış olan
+     grup (TYT / AYT / YDT) sınava girilmemiş sayılır; TYT denemesinde AYT
+     sütunları sıfırla dolu geliyor, AYT'ye sıfır net yazılmasın. */
+  { soru:[40,20,40,20,26,14,14,13,13,24,10,6,11,11,12,0,0,0,6,80], grup:true,
+    ders:['tyt_tur','tyt_sos_top','tyt_mat_top','tyt_fen_top','ayt_mat','ayt_geo','ayt_fiz','ayt_kim','ayt_biy',
+          'ayt_edb','ayt_tar1','ayt_cog1','ayt_tar2','ayt_cog2','ayt_fel',null,null,null,'ayt_din','ydt'] },
+  /* Aynı belgenin AYT sütunları farklı sayılarla gelirse yalnız TYT okunur. */
+  { soru:[40,20,40,20], onek:true, grup:true,
+    ders:['tyt_tur','tyt_sos_top','tyt_mat_top','tyt_fen_top'] }
 ];
 function karneSabitDuzen(text){
   const sat=text.split(/[\r\n]+/);
@@ -1708,12 +1720,17 @@ function karneSabitDuzen(text){
     else if(!N && /^net\b/.test(T)) N=sy;
   }
   if(!S||!D||!Y||!N) return {out,kanit};
-  const duzen=SUTUN_DUZEN.find(z=>z.soru.length===S.length && z.soru.every((v,j)=>v===S[j]));
+  const duzen=SUTUN_DUZEN.find(z=>(z.onek ? S.length>z.soru.length : z.soru.length===S.length) && z.soru.every((v,j)=>v===S[j]));
   if(!duzen) return {out,kanit};
   const n=Math.min(duzen.ders.length,D.length,Y.length,N.length);
   for(let j=0;j<n;j++){
     const kod=duzen.ders[j]; if(!kod) continue;
     if(Math.abs(N[j]-(D[j]-Y[j]/4))<0.02) { out[kod]={d:D[j],y:Y[j]}; kanit[kod]='sabit sütun'; }
+  }
+  if(duzen.grup){
+    const grup=k=>k.indexOf('tyt_')===0?'tyt':k.indexOf('ayt_')===0?'ayt':'ydt', bos={};
+    for(const k in out){ const g=grup(k); bos[g]=(bos[g]!==false) && !out[k].d && !out[k].y; }
+    for(const k in out) if(bos[grup(k)]){ delete out[k]; delete kanit[k]; }
   }
   return {out,kanit};
 }
@@ -1955,16 +1972,47 @@ function karneKonudanToplam(text, st){
   if(!kt) return {out,kanit};
   for(const kod in kt){
     const v=kt[kod];
-    if(!v || !v.konu || !v.konu.length) continue;
-    let d=0,y=0,ss=0;
-    v.konu.forEach(k=>{ ss+=(k.ss||0); d+=(k.d||0); y+=(k.y||0); });
-    if(!ss) continue;
-    out[kod]={d,y}; kanit[kod]='konu tablosundan toplandı';
+    /* ★ 13 Ara 2026 — Net BLOK TOPLAMINDAN alınır ve blok TAM olmalı. Eskiden
+       v.konu toplanıyordu; o listede yalnız yanlışı ya da boşu olan konular var,
+       tamamı doğru konular dışarıda kaldığı için doğru sayısı eksik çıkıyordu
+       (ölçüldü: AKBİM Türkiye Geneli karnesinde Türkçe 30 doğru 17 okundu).
+       Eksik blok (yayıncı her soruyu konuya bağlamıyor) dersin netini veremez. */
+    if(!v || !v.ss || v.ss!==subQ(kod)) continue;
+    out[kod]={d:v.d,y:v.y}; kanit[kod]='konu tablosundan toplandı';
   }
   return {out,kanit};
 }
 
 /* ---------- BİRLEŞTİR ---------- */
+/* ★ 13 Ara 2026 — BİRLEŞİK SÜTUNU BÖL. Bazı özet tablolar TYT'yi Sosyal (20),
+   Fen (20) ve Temel Matematik (40, geometri dahil) toplamı olarak verir. Dersler
+   konu tablosunun TAM bloklarından gelir (karneKonudanToplam); bloğu olmayan TEK
+   ders toplamdan çıkarılır. Yayıncı hiç cevaplanmamış dersin bloğunu basmıyor,
+   o dersin 0 doğru 0 yanlışı da böyle bulunur. Dersler toplamı aşarsa bloklar
+   yanlış dilimlenmiştir, silinir; iki ders eksikse bölünmez, elle girilir. */
+const KARNE_BILESIK={tyt_sos_top:['tyt_tar','tyt_cog','tyt_fel','tyt_din'],
+                     tyt_fen_top:['tyt_fiz','tyt_kim','tyt_biy'], tyt_mat_top:['tyt_mat','tyt_geo']};
+function karneBilesikBol(out, kanit){
+  const tam=k=>kanit[k]==='konu tablosundan toplandı';
+  for(const top in KARNE_BILESIK){
+    const T=out[top]; if(!T) continue;
+    const uye=KARNE_BILESIK[top], bilinen=uye.filter(k=>out[k]), eksik=uye.filter(k=>!out[k]);
+    const d=bilinen.reduce((a,k)=>a+out[k].d,0), y=bilinen.reduce((a,k)=>a+out[k].y,0);
+    if(d>T.d || y>T.y || (!eksik.length && (d!==T.d || y!==T.y))){
+      bilinen.filter(tam).forEach(k=>{ delete out[k]; delete kanit[k]; });
+      continue;
+    }
+    if(!eksik.length || !bilinen.every(tam)) continue;   // matematikte eski kural aşağıda sürer
+    const r={d:T.d-d, y:T.y-y};
+    if(eksik.length===1){ if(r.d+r.y>subQ(eksik[0])) continue; out[eksik[0]]=r; }
+    /* Kalan 0 doğru 0 yanlışsa birden çok eksik dersin hepsi 0'dır (eksi olamaz):
+       ölçüldü, 37 sayfanın 4'ünde Fizik ve Kimya ikisi birden bloksuz geliyor. */
+    else if(!r.d && !r.y) eksik.forEach(k=>{ out[k]={d:0,y:0}; });
+    else continue;
+    eksik.forEach(k=>{ kanit[k]='birleşik sütundan çıkarıldı'; });
+    if(top==='tyt_mat_top'){ delete out.tyt_mat_top; delete kanit.tyt_mat_top; }
+  }
+}
 function parseKarne(text, st){
   const list=subs(st);
   const A=karneSatirlardan(text, list);
@@ -1986,6 +2034,7 @@ function parseKarne(text, st){
   if(dersSayisi()<10) ekle(karneSabitDuzen(text));
   if(dersSayisi()<10) ekle(karneSutunlardan(text));
   if(dersSayisi()<10) ekle(karneKonudanToplam(text, st));
+  karneBilesikBol(out, kanit);
   // toplam satırlarını çöz: TYT Matematik = Matematik-1 + Geometri
   if(out.tyt_mat_top){
     if(!out.tyt_mat && !out.tyt_geo){ out.tyt_mat=out.tyt_mat_top; kanit.tyt_mat=(kanit.tyt_mat_top||'')+' (geometri dahil)'; }
