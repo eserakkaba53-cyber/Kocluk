@@ -1771,9 +1771,15 @@ function dersKodu(L){
   for(const [a,k] of DERSALIAS){ const b=a.replace(/\./g,'').trim(); if(t===b) return k; }
   return null;
 }
+/* ★ 13 Ara 2026 — SONDAKİ SAYILAR DESENİ TAKILMASIN. Desen "\s+ sayı \s*%?"
+   biçimindeydi; iki sayı arasındaki boşluk bir yinelemenin sonuna da ötekinin
+   başına da yazılabildiği için, sonu sayıyla bitmeyen çok boşluklu satırda
+   ("İL   537      1.010   242  ...  A") tarayıcı kilitleniyordu (ölçüldü: AKBİM
+   Sınav Sonuç Belgesi'nin düzen korumalı kopyasında tek sayfa bile okunmuyordu).
+   "(?:\s*%)?" aynı metni eşleştirir, boşluğu yalnız % geliyorsa alır. Dört yerde. */
 function dersBasligiMi(satir){
   let t=satir.trim();
-  t=t.replace(/(\s+-?\d+(?:[.,]\d+)?\s*%?)+\s*$/,'').replace(/\s*%\s*\d*$/,'').trim();
+  t=t.replace(/(\s+-?\d+(?:[.,]\d+)?(?:\s*%)?)+\s*$/,'').replace(/\s*%\s*\d*$/,'').trim();
   t=t.replace(/\s+(SS|S|D|Y|B%?|%)(\s+(SS|S|D|Y|B%?|%))*$/i,'').trim();
   if(!t||t.length<3) return null;
   if(/se[cç]meli/i.test(t)) return 'ATLA';
@@ -1785,7 +1791,7 @@ function dersBasligiMi(satir){
 function konuSatiri(satir){
   let s=satir.trim().replace(KAZANIM,'');
   // yalnızca SATIR SONUNDAKİ sayı sütunlarını al; metindeki yıl/yüzyıl sayılarını yoksay
-  const m=s.match(/((?:\s+-?\d+(?:[.,]\d+)?\s*%?)+)\s*$/);
+  const m=s.match(/((?:\s+-?\d+(?:[.,]\d+)?(?:\s*%)?)+)\s*$/);
   if(!m) return null;
   const nums=(m[1].match(/-?\d+(?:[.,]\d+)?/g)||[]).map(x=>parseFloat(x.replace(',','.')));
   let ad=s.slice(0,s.length-m[0].length).trim();
@@ -1849,7 +1855,7 @@ function satirBirlestir(text){
    bulunamıyordu. Ölçüldü: on bir gerçek çıkarım biçiminin yedisinde çok
    öğrencili yapıştırma bölünmüyor, bütün sınıfın metni tek karne sanılıyordu. */
 function kuyrukSayilari(raw){
-  const m=String(raw).match(/((?:\s+-?\d+(?:[.,]\d+)?\s*%?)+)\s*$/);
+  const m=String(raw).match(/((?:\s+-?\d+(?:[.,]\d+)?(?:\s*%)?)+)\s*$/);
   if(!m) return [];
   const t=m[1].replace(/\s*%\s*-?\d+(?:[.,]\d+)?\s*$/,'')      // "... % 75"
               .replace(/\s*-?\d+(?:[.,]\d+)?\s*%\s*$/,'');     // "... 75 %"
@@ -1939,7 +1945,7 @@ function parseKonuTablo(text){
     if(b==='ATLA'){ akt=null; return; }
     if(b){
       akt={key:b,ss:0,d:0,y:0,konu:[]}; bloklar.push(akt);
-      const tm=raw.match(/((?:\s+-?\d+(?:[.,]\d+)?\s*%?)+)\s*$/);
+      const tm=raw.match(/((?:\s+-?\d+(?:[.,]\d+)?(?:\s*%)?)+)\s*$/);
       const art=tm?konuSatiri('Adı okunamayan konu'+tm[1]):null;
       if(art&&!ozetSatiriMi(raw)&&art.ss>0&&art.ss<=5){ akt.ss+=art.ss; akt.d+=art.d; akt.y+=art.y;
         /* ss (o konudan çıkan soru) ve d (doğru) DE taşınır. Eskiden yalnız
@@ -1992,24 +1998,70 @@ function karneKonudanToplam(text, st){
    yanlış dilimlenmiştir, silinir; iki ders eksikse bölünmez, elle girilir. */
 const KARNE_BILESIK={tyt_sos_top:['tyt_tar','tyt_cog','tyt_fel','tyt_din'],
                      tyt_fen_top:['tyt_fiz','tyt_kim','tyt_biy'], tyt_mat_top:['tyt_mat','tyt_geo']};
-function karneBilesikBol(out, kanit){
+/* ★ 13 Ara 2026 (2) — BLOKSUZ DERS BOŞTUR. AKBİM "Sınav Sonuç Belgesi" hiç
+   cevaplanmamış dersin konu bloğunu basmıyor (ölçüldü: 37 sayfada bloğu olmayan
+   derslerin hepsi cevap şeridinde tamamen boş). Bu belgede (karneBelgeMi) konu
+   tablosu sağlam okunduysa (karneTabloSaglam: Türkçe bloğu var, bulunan her TYT
+   bloğu tam) bloğu olmayan ders 0 doğru 0 yanlış sayılır.
+   · Toplam okunamadıysa (kopyala-yapıştır metninde özet tablo çoğu biçimde
+     okunamıyor) kural doğrudan uygulanır, kullanıcıya söylenir.
+   · Toplam okunduysa bloklar toplamı TAM vermek zorundadır. Vermiyorsa ya da
+     tablo sağlam değilse bloklara güvenilmez, o grubun dersleri boş kalır:
+     satırları birleştiren kopyalarda bloklar karışıyor, yanlış değer yazmaktansa
+     kutu boş kalır (ölçüldü: 14 kopyalama biçimi × 37 sayfa; biri gerçek Chrome
+     PDF görüntüleyicisinin Ctrl+A, Ctrl+C kopyası).
+   "Basılmamış" ile "okunamamış" blok ayrılır (yoksa okunamayan ders yanlışlıkla
+   0 doğru 0 yanlış yazılır):
+   · Tablo TAM olmalı: üç sütunun üç "KONU ADI" başlığı da metinde. Akış sırasını
+     koruyan kopyalarda son ikisi metnin en sonunda durur; seçim yarıda kesildiyse
+     sayı düşer, kural çalışmaz.
+   · Başlığı metinde görülen ("FİZ-1") ama satırları okunamadığı için bloğu
+     oluşmayan ders bloksuz sayılmaz (karneBlokBasliklari).
+   Başka yayıncıların karnelerinde eski kural aynen sürer. */
+function karneBelgeMi(text){
+  const L=norm(text);
+  return L.indexOf('sinav sonuc belgesi')>=0 && L.indexOf('konu adi')>=0 && L.indexOf('akbim')>=0;
+}
+function karneTabloSaglam(kt, text){
+  const tyt=Object.keys(kt).filter(k=>k.indexOf('tyt_')===0);
+  return !!kt.tyt_tur && tyt.every(k=>kt[k].ss===subQ(k)) && (norm(text).match(/konu adi/g)||[]).length>=3;
+}
+/* Konu tablosunun blok başlıkları "TAR-1", "FİZ-1" ... ve "T. MAT" biçimindedir.
+   Cevap şeridinin etiketleri ("TARİH", "FELSEFE GRUBU", "F E N") bu biçimde değildir. */
+function karneBlokBasliklari(text){
+  const g={};
+  text.split(/[\r\n]+/).forEach(s=>{
+    const b=dersBasligiMi(s);
+    if(b && b!=='ATLA' && (b==='tyt_mat' || /-\s*1(\s|$)/.test(s))) g[b]=true;
+  });
+  return g;
+}
+function karneBilesikBol(out, kanit, belge, kt, bas){
   const tam=k=>kanit[k]==='konu tablosundan toplandı';
   for(const top in KARNE_BILESIK){
-    const T=out[top]; if(!T) continue;
+    const T=out[top];
     const uye=KARNE_BILESIK[top], bilinen=uye.filter(k=>out[k]), eksik=uye.filter(k=>!out[k]);
-    const d=bilinen.reduce((a,k)=>a+out[k].d,0), y=bilinen.reduce((a,k)=>a+out[k].y,0);
-    if(d>T.d || y>T.y || (!eksik.length && (d!==T.d || y!==T.y))){
-      bilinen.filter(tam).forEach(k=>{ delete out[k]; delete kanit[k]; });
+    const sil=()=>bilinen.filter(tam).forEach(k=>{ delete out[k]; delete kanit[k]; });
+    const bos=neden=>eksik.forEach(k=>{ out[k]={d:0,y:0}; kanit[k]=neden; });
+    const bloksuz=!!kt && eksik.every(k=>!kt[k] && !(bas && bas[k]));
+    if(!T){
+      if(bloksuz && eksik.length && bilinen.every(tam)) bos('konu tablosunda yok, boş sayıldı');
       continue;
     }
+    const d=bilinen.reduce((a,k)=>a+out[k].d,0), y=bilinen.reduce((a,k)=>a+out[k].y,0);
+    if(d>T.d || y>T.y || (!eksik.length && (d!==T.d || y!==T.y))){ sil(); continue; }
     if(!eksik.length || !bilinen.every(tam)) continue;   // matematikte eski kural aşağıda sürer
     const r={d:T.d-d, y:T.y-y};
-    if(eksik.length===1){ if(r.d+r.y>subQ(eksik[0])) continue; out[eksik[0]]=r; }
-    /* Kalan 0 doğru 0 yanlışsa birden çok eksik dersin hepsi 0'dır (eksi olamaz):
-       ölçüldü, 37 sayfanın 4'ünde Fizik ve Kimya ikisi birden bloksuz geliyor. */
-    else if(!r.d && !r.y) eksik.forEach(k=>{ out[k]={d:0,y:0}; });
-    else continue;
-    eksik.forEach(k=>{ kanit[k]='birleşik sütundan çıkarıldı'; });
+    if(belge){
+      if(!bloksuz || r.d || r.y){ sil(); continue; }
+      bos('birleşik sütundan çıkarıldı');
+    } else {
+      if(eksik.length===1){ if(r.d+r.y>subQ(eksik[0])) continue; out[eksik[0]]=r; }
+      /* Kalan 0 doğru 0 yanlışsa birden çok eksik dersin hepsi 0'dır (eksi olamaz). */
+      else if(!r.d && !r.y) eksik.forEach(k=>{ out[k]={d:0,y:0}; });
+      else continue;
+      eksik.forEach(k=>{ kanit[k]='birleşik sütundan çıkarıldı'; });
+    }
     if(top==='tyt_mat_top'){ delete out.tyt_mat_top; delete kanit.tyt_mat_top; }
   }
 }
@@ -2031,10 +2083,21 @@ function parseKarne(text, st){
      eşiği dolduruyordu: 7 gerçek ders + 3 toplam = 10 olunca bütün yedek
      okuyucular kesiliyor, aynı metindeki doğru değerler okunmadan kalıyordu. */
   const dersSayisi=()=>Object.keys(out).filter(k=>!/_top$/.test(k)).length;
+  /* ★ 13 Ara 2026 — AKBİM Sınav Sonuç Belgesi'nde ders ders "Doğru Yanlış Net"
+     satırı yoktur (özet sütun sütundur). Satırları birleştiren kopyalarda ders
+     başlığı yandaki sütunun konu satırıyla aynı satıra düşüyor ("COĞ-1 ... 1 0 1 0")
+     ve zayıf kanıt onu 1 doğru 0 yanlış sanıyordu (ölçüldü: 53 yanlış alan). */
+  const belge=karneBelgeMi(text);
+  if(belge) for(const k in out) if(zayif(k)){ delete out[k]; delete kanit[k]; }
   if(dersSayisi()<10) ekle(karneSabitDuzen(text));
   if(dersSayisi()<10) ekle(karneSutunlardan(text));
   if(dersSayisi()<10) ekle(karneKonudanToplam(text, st));
-  karneBilesikBol(out, kanit);
+  let kt=null;
+  if(belge){ try{ kt=parseKonuTablo(text)||{}; }catch(e){ kt={}; } if(!karneTabloSaglam(kt, text)) kt=null; }
+  karneBilesikBol(out, kanit, belge, kt, kt?karneBlokBasliklari(text):null);
+  /* Bu belgede Temel Matematik sütunu 40 sorudur (geometri dahil). Bloklarla
+     bölünemediyse toplam Matematik'e yazılmaz; iki ders de boş kalır. */
+  if(belge){ delete out.tyt_mat_top; delete kanit.tyt_mat_top; }
   // toplam satırlarını çöz: TYT Matematik = Matematik-1 + Geometri
   if(out.tyt_mat_top){
     if(!out.tyt_mat && !out.tyt_geo){ out.tyt_mat=out.tyt_mat_top; kanit.tyt_mat=(kanit.tyt_mat_top||'')+' (geometri dahil)'; }
@@ -3674,6 +3737,9 @@ function karneOku(tekSayfa){
     gu.push('TYT Geometri ayrı gelmemiş; TYT Matematik netin geometriyi de içeriyor olabilir. Grafikte geometri boş görünürse şaşırma — istersen geometri netini elle ayır.');
   if(alan.has('ayt_geo') && r.out.ayt_mat && !r.out.ayt_geo)
     gu.push('AYT Geometri ayrı gelmemiş; AYT Matematik netin geometriyi de içeriyor olabilir. Grafikte geometri boş görünürse şaşırma — istersen geometri netini elle ayır.');
+  /* ★ 13 Ara 2026 — Boş sayılan ders söylenir (koç panelindeki applyKarne ile aynı). */
+  const bosSayilan=Object.keys(r.out).filter(k=>/boş sayıldı/.test((r.kanit||{})[k]||'')).map(k=>subName(k));
+  if(bosSayilan.length) gu.push(bosSayilan.join(', ')+': karnenin konu tablosunda yok, tamamen boş bırakılmış sayıldı (0 doğru, 0 yanlış).');
   const anahtar=Object.keys(r.out);
   const tytN=anahtar.filter(k=>k.indexOf('tyt_')===0).length;
   const aytN=anahtar.filter(k=>k.indexOf('ayt_')===0).length;
