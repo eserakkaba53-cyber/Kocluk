@@ -6,7 +6,9 @@
    kapsanır. Jeton tek kullanımlık, her istekte bileşen yeniden çizilir.
    Çoğu kişi hiçbir şey görmez; Cloudflare şüphelenirse ekranın altında bir
    kutu çıkar, tıklanınca istek devam eder.
-   Jeton alınamazsa istek jetonsuz gider: kararı sunucu verir. Captcha
+   Jeton alınamazsa bir kez daha denenir, bu kez kutu görünür. Yine
+   alınamazsa istek jetonsuz gider: kararı sunucu verir. Alınamama nedeni
+   hata.js üzerinden hata_kayitlari tablosuna yazılır. Captcha
    kapalıyken giriş engellenmez, açıkken GoTrue reddeder ve kullanıcı Türkçe
    iletiyi görür. (İlk sürüm istemcide engelliyordu; Cloudflare'in şüpheli
    bulduğu tarayıcıda koruma kapalıyken bile giriş yapılamıyordu.)
@@ -38,7 +40,8 @@
     return yukleme;
   }
 
-  function jeton() {
+  /* Tek deneme. gorunur: Cloudflare kutusu baştan görünsün mü. */
+  function dene(gorunur) {
     return yukle().then(function () {
       return new Promise(function (tamam, red) {
         var kutu = document.createElement('div');
@@ -48,16 +51,39 @@
         function son(hata, j) {
           if (bitti) return true;
           bitti = true;
-          setTimeout(function () { try { turnstile.remove(id); } catch (e) {} kutu.remove(); }, 0);
+          /* id yoksa remove() son çizilen bileşeni kaldırır: çizim fırlattıysa dokunma. */
+          setTimeout(function () { try { if (id !== undefined) turnstile.remove(id); } catch (e) {} kutu.remove(); }, 0);
           if (hata) red(new Error('Turnstile ' + hata)); else tamam(j);
           return true;
         }
-        id = turnstile.render(kutu, {
-          sitekey: SITE, appearance: 'interaction-only', language: 'tr',
-          callback: function (j) { son(false, j); },
-          'error-callback': function (kod) { return son('hata ' + kod); },
-          'timeout-callback': function () { son('zaman aşımı'); }
-        });
+        try {
+          id = turnstile.render(kutu, {
+            sitekey: SITE, appearance: gorunur ? 'always' : 'interaction-only', language: 'tr',
+            callback: function (j) { son(false, j); },
+            'error-callback': function (kod) { return son('hata ' + kod); },
+            'timeout-callback': function () { son('zaman aşımı'); },
+            'unsupported-callback': function () { son('desteklenmeyen tarayıcı'); }
+          });
+        } catch (e) { son('çizilemedi: ' + (e && e.message)); }
+      });
+    });
+  }
+
+  /* Neden hata_kayitlari tablosuna yazılır (hata.js; koç paneli Yönetim > Hatalar). */
+  function kaydet(m) {
+    try { if (window.hataYaz) window.hataYaz(m, 'dogrulama.js'); } catch (e) {}
+  }
+
+  /* Jeton alınamazsa bir kez daha denenir. İkinci denemede kutu görünür:
+     doğrulama sürerken ekranda durur, Cloudflare dokunmasını isterse kişi dokunur. */
+  function jeton() {
+    return dene(false).catch(function (ilk) {
+      return dene(true).then(function (j) {
+        kaydet('Bot doğrulaması ikinci denemede geçti. İlk deneme: ' + ilk.message);
+        return j;
+      }, function (ikinci) {
+        kaydet('Bot doğrulaması alınamadı. 1: ' + ilk.message + ' | 2: ' + ikinci.message);
+        throw ikinci;
       });
     });
   }
@@ -137,8 +163,10 @@
     if (!UC.test(url) || !ayar || typeof ayar.body !== 'string') return asil(girdi, ayar);
     var govde;
     try { govde = JSON.parse(ayar.body); } catch (e) { return asil(girdi, ayar); }
+    var jetonlu = false;
     return jeton().then(function (j) {
       govde.gotrue_meta_security = { captcha_token: j };
+      jetonlu = true;
       return JSON.stringify(govde);
     }, function (e) {
       console.warn('[dogrulama] jetonsuz gönderiliyor:', e.message);
@@ -150,6 +178,7 @@
       /* GoTrue'nun İngilizce captcha hatasını sayfaların okuduğu alanlara Türkçe yaz. */
       return r.clone().text().then(function (t) {
         if (!/captcha/i.test(t)) return r;
+        if (jetonlu) kaydet('Sunucu bot doğrulamasını reddetti (jeton gönderildi): ' + t.slice(0, 160));
         return new Response(JSON.stringify({ error: HATA, error_description: HATA, msg: HATA, message: HATA }),
           { status: r.status, headers: { 'Content-Type': 'application/json' } });
       });

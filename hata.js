@@ -51,6 +51,10 @@
     } catch (e) {}
   }
 
+  /* Yakalanıp ekrana Türkçe yazılan ama nedeni bilinmek istenen durumlar için
+     (dogrulama.js: bot doğrulaması alınamadı). Aynı süzgeç ve sınırlar geçerli. */
+  window.hataYaz = gonder;
+
   window.addEventListener('error', function (e) {
     var dosya = e.filename || '';
     if (!e.message || e.message === 'Script error.' || /^[a-z-]+-extension:/i.test(dosya)) return;
