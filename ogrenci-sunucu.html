@@ -1915,6 +1915,25 @@ function karneOzetSayilari(text){
   });
   return say;
 }
+/* ★ 23 Ara 2026 — KARNE BAŞLIĞI. Bir karne parçasında öğrencinin adı, ilk ders
+   özet satırından ÖNCE yazar. Ad eşleşmesi yalnız bu kısımda aranır. Parçanın
+   bütününde aranınca iki şey oluyordu: adın bir parçası konu metniyle
+   tutabiliyordu; sayfa sınırı bir karne kaydığında (ilk dersin özet satırı
+   okunamayınca) sonraki öğrencinin başlığı önceki parçanın SONUNA düşüyor, o
+   öğrenciye bir önceki öğrencinin netleri yazılıyordu (ölçüldü: 36 karnede her
+   karnenin ilk dersi 39 soru yazınca 35 öğrenci). Başlıkta aranınca kaymış
+   parça hiçbir adla eşleşmez, panel okumak yerine durur.
+   dersIste verilirse başlık yerine o ilk ders satırının ders kodu döner: sağlam
+   bölünmüş sayfaların hepsi aynı dersle başlar, kaymış olanlar başka dersle. */
+function karneBasligi(p, dersIste){
+  const L=String(p).split('\n');
+  for(let i=0;i<L.length;i++){
+    if(!ozetSatiriMi(L[i])) continue;
+    const k=dersBasligiMi(L[i]);
+    if(k && k!=='ATLA') return dersIste ? k : L.slice(0,i).join('\n');
+  }
+  return '';
+}
 function karneSayfalari(text){
   const sat=satirBirlestir(text);
   const veriMi=l=>ozetSatiriMi(l)||!!konuSatiri(l);
@@ -1925,16 +1944,24 @@ function karneSayfalari(text){
     const n=kuyrukSayilari(l).map(x=>parseFloat(x.replace(',','.')));   // ders adındaki "-1" sayılmasın
     return (n.length===5 && n[0]===subQ(k)) ? k : null;
   };
-  const bas=[0]; let gorulen={};
+  const bas=[0]; let gorulen={}, ilk=-1, baslik=0;
   for(let i=0;i<sat.length;i++){
     const k=dersi(sat[i]); if(!k) continue;
+    if(ilk<0) ilk=i;
     if(gorulen[k]){
       let j=i; while(j>bas[bas.length-1] && !veriMi(sat[j-1])) j--;   // başlık satırlarını yeni sayfaya ver
-      bas.push(j); gorulen={};
+      bas.push(j); gorulen={}; baslik=Math.max(baslik, i-j);
     }
     gorulen[k]=1;
   }
   if(bas.length<2) return null;                                      // tek öğrenci
+  /* ★ 23 Ara 2026 — İLK KARNEDEN ÖNCEKİ SAYFALAR. Okulun toplu PDF'inde karnelerden
+     önce net listeleri ve soru analizleri geliyor (ölçüldü: 94 sayfanın ilk 58'i).
+     Hepsi ilk karnenin parçasına giriyordu; listelerde her öğrencinin adı geçtiği
+     için ad eşleşmesi "birden çok sayfada geçiyor" deyip duruyordu (36 öğrencinin
+     35'i). İlk karnenin başlığı öteki karnelerin başlığından uzun olamaz: ilk ders
+     satırından o kadar yukarısı ilk karnenindir, öncesi karne değildir. */
+  if(baslik>0 && ilk-baslik>bas[0]) bas[0]=ilk-baslik;
   return bas.map((b,i)=>sat.slice(b, i+1<bas.length?bas[i+1]:sat.length).join('\n'));
 }
 function parseKonuTablo(text){
@@ -1944,10 +1971,10 @@ function parseKonuTablo(text){
     const b=dersBasligiMi(raw);
     if(b==='ATLA'){ akt=null; return; }
     if(b){
-      akt={key:b,ss:0,d:0,y:0,konu:[]}; bloklar.push(akt);
+      akt={key:b,ss:0,d:0,y:0,konu:[],tum:[]}; bloklar.push(akt);
       const tm=raw.match(/((?:\s+-?\d+(?:[.,]\d+)?(?:\s*%)?)+)\s*$/);
       const art=tm?konuSatiri('Adı okunamayan konu'+tm[1]):null;
-      if(art&&!ozetSatiriMi(raw)&&art.ss>0&&art.ss<=5){ akt.ss+=art.ss; akt.d+=art.d; akt.y+=art.y;
+      if(art&&!ozetSatiriMi(raw)&&art.ss>0&&art.ss<=5){ akt.ss+=art.ss; akt.d+=art.d; akt.y+=art.y; akt.tum.push(art);
         /* ss (o konudan çıkan soru) ve d (doğru) DE taşınır. Eskiden yalnız
            y/b saklanıyordu; konu başına doğru ORANI hesaplanamıyordu. */
         if(art.y||art.b) akt.konu.push({ad:'(adı okunamayan konu)',ss:art.ss,d:art.d,y:art.y,b:art.b}); }
@@ -1956,8 +1983,26 @@ function parseKonuTablo(text){
     if(ozetSatiriMi(raw)) return;          /* özet satırı konu değildir */
     const k=konuSatiri(raw);
     if(!k||!akt) return;
-    akt.ss+=k.ss; akt.d+=k.d; akt.y+=k.y;
+    akt.ss+=k.ss; akt.d+=k.d; akt.y+=k.y; akt.tum.push(k);
     if(k.y||k.b) akt.konu.push({ad:k.ad,ss:k.ss,d:k.d,y:k.y,b:k.b});
+  });
+  /* ★ 23 Ara 2026 — KAZANIM + KONU ÇİFT SATIRI. Bazı karneler bir dersin her
+     sorusunu iki kez yazar: önce kazanım cümlesi, altında konu adı, sayılar aynı
+     (ölçüldü: BES karnesinde Tarih-1, 36 karnenin 36'sı). Blok dersin soru
+     sayısının tam iki katı çıkıyor, "konu dökümü netlerden fazlasını gösteriyor"
+     denip o dersin konu analizi atlanıyordu. Blok tam iki katsa ve satırlar
+     sırayla aynı sayılı çiftlerse her çiftten konu adı (ikincisi) kalır.
+     Çiftin ilki cümle (noktayla biter), ikincisi konu adı (noktasız) olmalı:
+     yandaki aynı soru sayılı dersi yutmuş bir blok da iki kat çıkar, hepsi boş
+     ya da hepsi doğruysa satırları da eşittir; o blok yarıya indirilmez. */
+  bloklar.forEach(b=>{
+    const t=b.tum, q=subQ(b.key), cumle=x=>/\.\s*$/.test(x.ad||'');
+    if(!q || b.ss!==2*q || t.length<2 || t.length%2) return;
+    for(let i=0;i<t.length;i+=2)
+      if(t[i].ss!==t[i+1].ss || t[i].d!==t[i+1].d || t[i].y!==t[i+1].y || t[i].b!==t[i+1].b
+         || !cumle(t[i]) || cumle(t[i+1])) return;
+    b.ss/=2; b.d/=2; b.y/=2;
+    b.konu=t.filter((x,i)=>i%2===1 && (x.y||x.b)).map(x=>({ad:x.ad,ss:x.ss,d:x.d,y:x.y,b:x.b}));
   });
   const dolu={}; bloklar.forEach(b=>{ if(b.d||b.y) dolu[b.key]=true; });
   const blok={};
@@ -3698,9 +3743,20 @@ function karneOku(tekSayfa){
     KARNE_HATA='Yapıştırdığın metinde '+kacKisi+' öğrencinin karnesi var ama sayfalara ayrılamadı, bu yüzden okunmadı. PDF’te yalnız kendi sayfanı seçip kopyala, sonra yapıştır.';
     render(); return;
   }
+  /* ★ 23 Ara 2026 — SAYFA SINIRI KAYMIŞSA DUR. Her karne aynı dersin özet
+     satırıyla başlar. Bir karnenin ilk ders satırı okunamazsa (sayısız satır, iptal
+     soru yüzünden 39 soru) o sayfanın sınırı ikinci derste bulunur ve sonraki
+     sayfalar bir ders kayar: bir öğrencinin Türkçesi komşusundan okunuyordu
+     (ölçüldü: 36 karnede tek satır bozulunca). Parçalar aynı dersle başlamıyorsa
+     hiçbiri okunmaz. */
+  if(sayfa && new Set(sayfa.map(p=>karneBasligi(p,true))).size!==1){
+    KARNE_SONUC=null;
+    KARNE_HATA='Yapıştırdığın metinde '+sayfa.length+' öğrencinin karnesi var ama sayfa sınırları güvenle ayrılamadı. PDF’te yalnız kendi sayfanı seçip kopyala, sonra yapıştır.';
+    render(); return;
+  }
   if(sayfa){
     const ara=norm(D.ad||'');
-    const esl=ara?sayfa.filter(p=>norm(p).includes(ara)):[];
+    const esl=ara?sayfa.filter(p=>norm(karneBasligi(p)).includes(ara)):[];   /* ad yalnız başlıkta aranır */
     if(esl.length!==1){
       KARNE_SONUC=null;
       KARNE_HATA='Yapıştırdığın metinde '+sayfa.length+' öğrencinin karnesi var'+
